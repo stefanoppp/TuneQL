@@ -1,0 +1,35 @@
+# DVC pipeline. `dvc repro` re-runs a stage only when its deps or params change.
+stages:
+  # Original dataset, copied byte for byte. Nothing else writes to data/raw/.
+  download:
+    cmd: python -m text2sql.download
+    deps:
+      - src/text2sql/download.py
+    params:
+      - data.dataset
+      - data.revision
+      - data.files
+    outs:
+      - data/raw
+
+  # Derived dataset, one per profile: prepare@smoke and prepare@full.
+  prepare:
+    foreach: ${profiles}
+    do:
+      cmd: python -m text2sql.data --profile ${key}
+      deps:
+        - data/raw
+        - src/text2sql/data.py
+        - src/text2sql/sql.py
+      params:
+        - data.seed
+        - profiles.${key}.train_size
+        - profiles.${key}.validation_size
+        - profiles.${key}.test_size
+      outs:
+        - data/processed/${key}/train.jsonl
+        - data/processed/${key}/validation.jsonl
+        - data/processed/${key}/test.jsonl
+      metrics:
+        - data/processed/${key}/stats.json:
+            cache: false

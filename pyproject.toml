@@ -1,0 +1,47 @@
+[project]
+name = "text2sql"
+version = "0.1.0"
+description = "TuneQL: end-to-end LLM fine-tuning and MLOps pipeline for natural-language-to-SQL."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+# Runtime dependencies are added phase by phase (data, training, serving...).
+dependencies = [
+    "accelerate>=1.16.0",
+    "datasets>=5.2.0",
+    "mlflow>=3.18.1",
+    "peft>=0.22.0",
+    "pyyaml>=6.0.4",
+    "torch>=2.15.0",
+    "transformers>=5.27.1",
+    "trl>=1.20.0",
+    "zenml[server]>=0.99.0",
+]
+
+[dependency-groups]
+dev = [
+    "dvc>=3.67.1",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/text2sql"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: pycodestyle + pyflakes basics, I: import sorting, B: common bugs,
+# UP: modern Python syntax, SIM: simpler code.
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

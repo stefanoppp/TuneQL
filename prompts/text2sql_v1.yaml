@@ -1,0 +1,9 @@
+# Changing this file changes model behavior: bump the version and create a new
+# file (text2sql_v2.yaml) instead of editing it in place.
+version: v1
+system: You translate questions into SQLite queries. Answer with SQL only.
+user_template: |-
+  Schema:
+  {schema}
+
+  Question: {question}

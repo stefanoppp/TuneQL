@@ -1,0 +1,24 @@
+{
+  "train": {
+    "kept": 66870,
+    "fails_in_sqlite": 21207,
+    "not_a_select": 10237,
+    "missing_field": 210,
+    "duplicate": 3
+  },
+  "validation": {
+    "not_a_select": 144,
+    "kept": 1000,
+    "fails_in_sqlite": 322,
+    "missing_field": 7
+  },
+  "test": {
+    "fails_in_sqlite": 1201,
+    "not_a_select": 612,
+    "kept": 3071,
+    "no_data": 768,
+    "empty_result": 110,
+    "missing_field": 17,
+    "seen_in_train": 72
+  }
+}

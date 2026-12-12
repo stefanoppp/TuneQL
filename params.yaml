@@ -1,0 +1,45 @@
+# Single source of truth for pipeline parameters. DVC tracks the sections
+# each stage uses, so changing a value here re-runs only what depends on it.
+
+data:
+  dataset: gretelai/synthetic_text_to_sql  # Apache-2.0
+  revision: 740ab236e64503fba51be1101df7a1be83bf455d  # pinned commit, never "main"
+  files:  # original files, copied unchanged to data/raw/
+    train: synthetic_text_to_sql_train.snappy.parquet
+    test: synthetic_text_to_sql_test.snappy.parquet
+  seed: 42
+
+# How much data each profile uses (null = every usable example).
+# Choose with `make <target> PROFILE=full`; the default is smoke.
+profiles:
+  smoke:  # checks the pipeline end to end in ~1.5 min; its scores mean nothing
+    train_size: 1000
+    validation_size: 200
+    test_size: 200
+    epochs: 2  # few examples: seeing each one twice helps
+  full:  # the real run, ~25-30 min on an RTX 4080 Super
+    train_size: null
+    validation_size: 1000
+    test_size: null
+    epochs: 1  # ~67k examples: one pass is usually enough (check the validation curve)
+
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct  # Apache-2.0
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775  # pinned commit: a LoRA only works on the exact base it was trained on
+
+train:
+  prompt_file: prompts/text2sql_v1.yaml
+  seed: 42
+  batch_size: 16
+  learning_rate: 2.0e-4  # peak value, reached at the end of the warmup
+  warmup_ratio: 0.05  # first 5% of steps: learning rate grows linearly from 0 to the peak
+  lr_scheduler: cosine  # after the warmup: smooth decay from the peak towards 0
+  max_length: 512  # longest train example is 289 tokens
+  lora:
+    r: 16
+    alpha: 32
+    dropout: 0.05
+
+eval:
+  batch_size: 32
+  max_new_tokens: 256

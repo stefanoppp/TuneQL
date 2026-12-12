@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+*.pem
+*.key
+
+# ML artifacts (versioned with DVC / MLflow, not git)
+/.cache/
+/.zen/
+/.dvc-remote/
+/mlruns/
+/mlflow.db
+/mlartifacts/
+/models/
+/outputs/
+/reports/*/predictions.jsonl
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
