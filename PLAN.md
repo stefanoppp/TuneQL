@@ -13,8 +13,8 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | 2 | Training (LoRA) + MLflow tracking | ✅ |
 | 3 | Evaluation | ✅ |
 | 4 | Model registry + Hugging Face Hub (dry-run) | ✅ |
-| 5 | Serving: vLLM + FastAPI + guardrails | ⬜ |
-| 6 | Observability: Prometheus + Grafana | ⬜ |
+| 5 | Serving: FastAPI + guardrails (5a), vLLM + Docker (5b, run pending) | 🟨 |
+| 6 | Observability: dropped (JSON logs from 5a are enough) | — |
 | 7 | Orchestration: ZenML | 🟨 |
 | 8 | CI: GitHub Actions | ⬜ |
 | 9 | Online evaluation: shadow + canary (optional) | ⬜ |
@@ -93,22 +93,45 @@ Loss is computed on the assistant answer only (prompt/completion format).
 - [x] Publish script is dry-run by default; uploads only with `make publish CONFIRM=1`. Credentials (`HF_TOKEN`, `HF_REPO_ID`) come from env vars only.
 - [x] `make pipeline` runs data → train → eval → register (basic Makefile chain; ZenML in phase 7).
 
-## Phase 5 — Serving: vLLM + FastAPI + guardrails
+## Phase 5 — Serving: FastAPI + guardrails, then vLLM
 
-Requires Docker + NVIDIA Container Toolkit.
+**Architecture:** layered (ports and adapters). `core/` holds pure domain logic
+(prompt, output parsing, guardrails); `inference/` defines the `SQLGenerator` port and
+its backends (`local` transformers, `vllm` HTTP, `fake`); `api/` is a thin FastAPI
+layer over an HTTP-agnostic `SQLService`. The package was reorganized into
+`core / config / data / training / evaluation / registry / orchestration / inference / api`
+with tests mirroring it. No health endpoint (dropped by decision).
+
+### 5a — FastAPI backend (no Docker needed) ✅
 
 **Acceptance criteria**
-- [ ] `make up` starts MLflow, vLLM (with the LoRA adapter) and the API.
-- [ ] `GET /health` returns 200; `POST /generate` returns SQL.
-- [ ] Guardrails: non-read-only SQL (e.g. `DROP TABLE`) is rejected (sqlglot); input/output length limits; timeouts.
-- [ ] API tests run with a mocked vLLM client.
+- [x] Layered refactor with no behavior change; `make test` and `make lint` green; `dvc.yaml` and `Makefile` updated.
+- [x] `make serve` starts the API with the `local` backend (or `fake` / `vllm` via `API_INFERENCE_BACKEND`).
+- [x] `POST /v1/generate` returns SQL, model id, prompt version, latency and token usage.
+- [x] Guardrails: non-read-only SQL (`DROP`, DML behind a CTE, `PRAGMA`, `ATTACH`), multiple statements and invalid SQL rejected (422, sqlglot); input length limits (422); timeouts (504); backend failure (503).
+- [x] One error format with a stable code and the request id; JSON logs without user content.
+- [x] API, service and vLLM-client tests with fake / mocked backends (no GPU).
 
-## Phase 6 — Observability
+### 5b — vLLM + Docker Compose (built; first run pending)
+
+Requires Docker + NVIDIA Container Toolkit (verified: Docker 29.10, Compose 5.8, toolkit 1.20, GPU visible in containers).
+
+**Structure**
+- `compose.yaml`: `mlflow` (v3.18.1, same as the locked client; serves the existing `mlflow.db` + `mlruns/`, runs as the host user), `vllm` (`vllm/vllm-openai:v0.35.0`, base model + `models/<profile>/adapter` as LoRA `text2sql`, 40% of VRAM, healthcheck), `api` (built image, starts once vLLM is healthy). Ports bound to localhost.
+- `make up` reads base model, revision and LoRA rank from `params.yaml` (single source of truth) and waits until the stack is healthy.
+- `docker/api.Dockerfile`: multi-stage, uv, non-root. Dependencies split: project deps = API only; `ml` and `dev` dependency groups (default locally, skipped in the image).
+- `make parity`: same test questions to the local backend and vLLM, agreement ≥ 90% (normalized SQL).
 
 **Acceptance criteria**
-- [ ] Prometheus scrapes the API; Grafana dashboard provisioned from code.
-- [ ] Dashboard shows request latency p95, error rate, tokens generated.
-- [ ] Structured JSON logs.
+- [ ] `make up` starts MLflow, vLLM (with the LoRA adapter) and the API; `make down` stops them.
+- [ ] The API uses `API_INFERENCE_BACKEND=vllm`; `make parity` passes (≥ 90% identical SQL on 50 smoke test questions).
+- [x] API Docker image without torch (checked by tests on `uv.lock` and on the import graph).
+
+## Phase 6 — Observability (dropped)
+
+Dropped by decision: no Prometheus or Grafana. Observability is the structured JSON
+logs from phase 5a (request id, status, latency, error codes; no user content), which
+any log backend (Loki, CloudWatch, Cloud Logging) can ingest.
 
 ## Phase 7 — Orchestration (ZenML)
 
@@ -140,7 +163,7 @@ keeps versioning data and MLflow keeps tracking runs and the registry.
 - [ ] API logs requests/responses (no sensitive data) for future training data.
 - [ ] Shadow mode: `v2` answers a copy of the traffic, only `v1` answers are returned.
 - [ ] Canary: configurable % of traffic routed to `v2`, using vLLM multi-LoRA.
-- [ ] Grafana compares both versions (errors, latency, guardrail rejections).
+- [ ] JSON logs carry the adapter version, so both can be compared (errors, latency, guardrail rejections).
 
 ---
 

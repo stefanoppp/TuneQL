@@ -5,8 +5,8 @@ versioned data, LoRA training, execution-based evaluation and a model registry, 
 modular, fully local pipeline. Open source, zero cost, built on a single consumer GPU.
 
 > **Status:** walking skeleton with a small model (Qwen2.5-0.5B-Instruct + LoRA).
-> Data, training, evaluation, registry and orchestration are in place; serving and
-> monitoring are next. See [PLAN.md](PLAN.md) for the roadmap.
+> Data, training, evaluation, registry, orchestration and serving (FastAPI + vLLM in
+> Docker Compose) are in place; CI is next. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## What it does
 
@@ -16,6 +16,8 @@ modular, fully local pipeline. Open source, zero cost, built on a single consume
 - **Fair evaluation:** base model and fine-tuned model answer the same frozen test set; SQL is executed and results compared, with a paired significance test.
 - **Model versioning:** a version is registered only if it beats the base model, and promoted to `production` only if it beats the current one.
 - **Safe publishing:** Hub upload is a dry run unless explicitly confirmed; credentials come from environment variables only.
+- **GPU serving:** `make up` starts vLLM (base model + LoRA adapter), the API and MLflow with Docker Compose; the API image has no torch.
+- **Guarded API:** FastAPI backend that returns only single, read-only SQL queries (sqlglot allow-list), with input limits, timeouts, a stable error format and JSON logs.
 
 ## Architecture
 
@@ -36,21 +38,27 @@ flowchart LR
     TRAIN -. params, curves, lineage .-> MLFLOW[(MLflow<br/>tracking)]
     EVAL -. metrics, report .-> MLFLOW
 
-    REGISTRY -.-> SERVE[vLLM + FastAPI<br/>guardrails]
-    SERVE -.-> MON[Prometheus + Grafana]
-
-    classDef planned stroke-dasharray: 5 5
-    class SERVE,MON planned
+    TRAIN --> ADAPTER[(LoRA adapter)]
+    subgraph STACK [Docker Compose: make up]
+        API[FastAPI<br/>guardrails] --> VLLM[vLLM<br/>base + LoRA, GPU]
+        MLUI[MLflow server]
+    end
+    ADAPTER --> VLLM
+    MLFLOW --- MLUI
+    API -. dev, no Docker .-> LOCAL[local backend<br/>transformers]
 ```
 
 - **DVC** versions the data (`download` and `prepare` stages).
 - **ZenML** orchestrates `data → train → evaluate → register` and shows each run in its dashboard.
 - **MLflow** tracks runs and holds the model registry.
-- Dashed boxes are planned (serving and monitoring).
+- **vLLM** serves the base model with the LoRA adapter on the GPU (OpenAI-compatible API).
+- **FastAPI** applies the guardrails and calls the model through a swappable inference backend.
+- **Logs** are structured JSON (request id, status, latency, error codes; never user content).
 
 ## Quickstart
 
-**Requirements:** Linux, [uv](https://docs.astral.sh/uv/), `make`, git, ~10 GB of disk.
+**Requirements:** Linux, [uv](https://docs.astral.sh/uv/), `make`, git, ~10 GB of disk
+(plus ~10 GB for the Docker images used by `make up`).
 Training and evaluation need an NVIDIA GPU with bf16 support (Ampere or newer); the
 small profile peaks at ~2 GB of VRAM. Setup, tests and lint run on any machine.
 
@@ -70,6 +78,15 @@ make zenml    # pipeline runs and steps           -> http://127.0.0.1:8237
 ```
 
 The first run downloads the dataset (~34 MB) and the base model (~1 GB) into `.cache/`.
+
+Serve the trained adapter (needs Docker and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/)):
+
+```bash
+make up       # MLflow :5000, vLLM :8000, API :8080 (first start pulls ~10 GB of images)
+make parity   # vLLM and the local backend give the same SQL on test questions
+make down
+```
 
 ## Profiles
 
@@ -91,8 +108,12 @@ never share files: data, adapters, reports and registry entries are separate.
 | `make register` | Register the adapter if it passes the quality gate |
 | `make pipeline` | All of the above, as a ZenML pipeline |
 | `make publish` | Dry run of the Hub upload; `PROFILE=full CONFIRM=1` to upload |
+| `make serve` | Run the API without Docker at http://localhost:8080/docs |
+| `make up` / `make down` | Start / stop MLflow, vLLM and the API with Docker Compose |
+| `make logs` | Follow the logs of the running stack |
+| `make parity` | Compare vLLM and local-backend answers on test data (stack running) |
 | `make test` / `make lint` | Unit tests / style and bug checks |
-| `make clean-legacy` / `make reset-mlflow` | Delete old outputs / the local MLflow store |
+| `make reset-mlflow` | Delete the local MLflow store (all runs and registry versions) |
 | `make help` | List every target |
 
 All targets accept `PROFILE=smoke|full`.
@@ -109,6 +130,69 @@ Credentials are read **only** from environment variables. Copy `.env.example` to
 |---|---|---|
 | `HF_TOKEN` | `make publish PROFILE=full CONFIRM=1` | Hugging Face token with write access |
 | `HF_REPO_ID` | `make publish` | Target repo, e.g. `user/text2sql-qwen2.5-0.5b-lora` |
+
+## API
+
+```bash
+make up                                   # Docker: API -> vLLM (base model + smoke adapter)
+make serve                                # no Docker: loads models/smoke/adapter in-process
+API_INFERENCE_BACKEND=fake make serve     # no model, canned answer: try the API anywhere
+```
+
+```bash
+curl -s localhost:8080/v1/generate -H 'content-type: application/json' -d '{
+  "question": "How many employees work in each department?",
+  "schema": "CREATE TABLE employees (id INT, name TEXT, department TEXT);"
+}'
+```
+
+Example response (values are illustrative). `model` says which model answered: with
+the local backend, the registered model name and training run; behind vLLM
+(`make up`), the LoRA adapter name vLLM serves (`text2sql`).
+
+```json
+{"sql": "SELECT department, COUNT(*) FROM employees GROUP BY department;",
+ "model": "text2sql-qwen2.5-0.5b-lora-smoke@run:1a2b3c4d", "prompt_version": "v1",
+ "latency_ms": 180.4, "usage": {"prompt_tokens": 61, "completion_tokens": 14}}
+```
+
+Interactive docs (OpenAPI) at `/docs`. Every response carries an `X-Request-ID` header.
+
+**Guardrails.** The question and schema must be non-empty and below a length limit,
+generation is capped in tokens and time, and the answer must parse (sqlglot, SQLite
+dialect) as **one read-only query**. Everything else is rejected, including DML hidden
+behind a CTE, `PRAGMA` and `ATTACH`. Unsafe SQL is never returned.
+
+**Errors** share one format, `{"error": {"code", "message", "request_id"}}`:
+
+| Status | Codes | When |
+|---|---|---|
+| 422 | `invalid_request`, `empty_question`, `empty_schema`, `question_too_long`, `schema_too_long` | Bad input |
+| 422 | `not_read_only`, `multiple_statements`, `invalid_sql` | The model answer broke the SQL policy |
+| 503 | `model_unavailable` | Backend failed or unreachable |
+| 504 | `timeout` | No answer within `API_REQUEST_TIMEOUT_S` |
+| 500 | `internal_error` | Unexpected bug (logged with its traceback, details hidden) |
+
+**Configuration** comes from `API_*` environment variables (see `.env.example`):
+backend (`local`, `vllm`, `fake`), adapter, vLLM URL, limits and timeout. `make serve`
+reads them from `.env`; with `make up`, `compose.yaml` configures the API container
+itself (backend `vllm`, pointing at the `vllm` service). vLLM's GPU share defaults to
+40% of VRAM: change it with `VLLM_GPU_MEMORY_UTILIZATION=0.5 make up`.
+
+**Design.** Layers depend inwards only: routes → service → core (prompt, guardrails)
+and the inference *port*. Backends are adapters behind that port: vLLM is one of them,
+and serving from a SageMaker or Vertex AI endpoint would add one more class, not
+change the API.
+
+```mermaid
+flowchart LR
+    R[routes<br/>HTTP only] --> S[SQLService<br/>use case]
+    S --> C[core<br/>prompt, output parsing, guardrails]
+    S --> P[[SQLGenerator port]]
+    P --- L[LocalGenerator]
+    P --- V[VLLMGenerator]
+    P --- F[FakeGenerator<br/>tests]
+```
 
 ## Evaluation
 
@@ -153,25 +237,31 @@ training split. The [data card](data/README.md) explains every decision.
 
 ```
 src/text2sql/
-  config.py       params.yaml + per-profile file locations
-  download.py     original dataset -> data/raw/ (unchanged)
-  data.py         cleaning and train / validation / test split
-  sql.py          SQLite helpers: statement splitting, read-only check, execution
-  prompt.py       chat prompt shared by training and serving
-  train.py        LoRA fine-tuning with MLflow logging
-  generate.py     batched generation, base model or base + adapter
-  evaluate.py     execution accuracy, McNemar test, markdown report
-  register.py     registry, quality gate, aliases
-  model_card.py   Hugging Face model card from the MLflow run
-  publish.py      Hub upload, dry-run by default
-  pipeline.py     ZenML pipeline wiring the steps
-  tracking.py     lineage tags: git commit, data md5, prompt version
-prompts/          versioned prompt templates
-data/             data card; raw/ and processed/ tracked by DVC
-reports/          evaluation reports per profile
-tests/            unit tests (no GPU: models are never loaded)
-params.yaml       pipeline parameters
-dvc.yaml          data pipeline stages
+  core/            pure domain logic, no ML or web dependencies
+    sql.py           SQLite helpers: statement splitting, execution
+    prompt.py        chat prompt shared by training, evaluation and serving
+    output.py        extract the SQL from a model answer
+    guardrails.py    input limits + read-only SQL policy (sqlglot)
+  config/
+    params.py        params.yaml + per-profile file locations
+    settings.py      API settings from API_* environment variables
+  data/            download (original files -> data/raw/), prepare (clean + split)
+  training/        LoRA fine-tuning with MLflow logging
+  evaluation/      metrics (scoring, McNemar), report (markdown), evaluate (entry point),
+                   parity (local vs vLLM answers)
+  registry/        register (quality gate, aliases), model_card, publish (Hub)
+  orchestration/   ZenML pipeline wiring the steps
+  inference/       SQLGenerator port + backends: local, vllm, fake; factory
+  api/             FastAPI: app factory, routes, schemas, service, errors, middleware, logs
+  tracking.py      lineage: git commit, data md5, prompt version, adapter -> run id
+prompts/           versioned prompt templates
+data/              data card; raw/ and processed/ tracked by DVC
+reports/           evaluation reports per profile
+tests/             mirrors src/; no GPU needed (models are mocked)
+docker/            API image (multi-stage, uv, no torch)
+compose.yaml       serving stack: MLflow + vLLM + API
+params.yaml        pipeline parameters
+dvc.yaml           data pipeline stages
 ```
 
 ## Tooling and cloud equivalents
@@ -183,9 +273,9 @@ dvc.yaml          data pipeline stages
 | Tracking + registry | MLflow | SageMaker Experiments + Model Registry | Vertex AI Experiments + Model Registry |
 | Orchestration | ZenML | SageMaker Pipelines | Vertex AI Pipelines |
 | Evaluation | custom, execution-based | SageMaker Clarify / Bedrock evaluation | Vertex AI Gen AI Evaluation |
-| Serving *(planned)* | vLLM + FastAPI | SageMaker Endpoints (LMI/vLLM) | Vertex AI Endpoints |
-| Guardrails *(planned)* | sqlglot read-only policy | Bedrock Guardrails | Model Armor |
-| Monitoring *(planned)* | Prometheus + Grafana | CloudWatch + Model Monitor | Cloud Monitoring + Model Monitoring |
+| Serving | vLLM + FastAPI, Docker Compose | SageMaker Endpoints (LMI/vLLM) | Vertex AI Endpoints (vLLM container) |
+| Guardrails | sqlglot read-only policy, input limits | Bedrock Guardrails | Model Armor |
+| Logging | structured JSON logs | CloudWatch Logs | Cloud Logging |
 | CI/CD *(planned)* | GitHub Actions | CodePipeline | Cloud Build |
 | Model hub | Hugging Face Hub | S3 + Model Registry | Model Garden |
 
@@ -193,8 +283,8 @@ dvc.yaml          data pipeline stages
 
 - [x] Foundations, versioned data, LoRA training, evaluation, registry + Hub publishing
 - [x] Orchestration with ZenML *(built; first end-to-end run pending)*
-- [ ] Serving: vLLM + FastAPI with SQL guardrails
-- [ ] Monitoring: Prometheus + Grafana
+- [x] Serving API: FastAPI with SQL guardrails and swappable inference backends
+- [x] Serving: vLLM in Docker Compose (`make up`) *(built; first run pending)*
 - [ ] CI: GitHub Actions
 - [ ] Shadow / canary releases between adapter versions
 - [ ] Real use case: larger base model (QLoRA), then DPO

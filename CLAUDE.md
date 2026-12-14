@@ -43,8 +43,8 @@ Also:
 | Tracking + registry | MLflow (docker compose) | SageMaker Experiments + Model Registry | Vertex AI Experiments + Model Registry |
 | Evaluation | Reproducible script, fixed test set, baseline comparison, markdown report + MLflow | SageMaker Clarify / Bedrock model evaluation | Vertex AI Gen AI Evaluation |
 | Guardrails | Output validation + length limits in API, extension point for Llama Guard / NeMo Guardrails (SQL read-only policy via sqlglot in text-to-SQL stage) | Bedrock Guardrails | Vertex AI safety filters / Model Armor |
-| Serving | vLLM (GPU, Docker) + FastAPI (healthcheck, timeouts, error handling) | SageMaker Endpoints (LMI/vLLM) | Vertex AI Endpoints (vLLM) |
-| Observability | structured logging, Prometheus, Grafana (latency, errors, tokens); Evidently optional | CloudWatch + SageMaker Model Monitor | Cloud Monitoring + Vertex Model Monitoring |
+| Serving | vLLM (GPU, Docker) + FastAPI (guardrails, timeouts, error handling; no health endpoint by decision) | SageMaker Endpoints (LMI/vLLM) | Vertex AI Endpoints (vLLM) |
+| Observability | structured JSON logs only (Prometheus / Grafana dropped by decision) | CloudWatch + SageMaker Model Monitor | Cloud Monitoring + Vertex Model Monitoring |
 | Orchestration | ZenML (chosen for stack portability to Vertex/SageMaker; see PLAN.md phase 7) | SageMaker Pipelines | Vertex AI Pipelines |
 | CI/CD | GitHub Actions: lint, tests (mocked model), image build, API smoke test | SageMaker Projects / CodePipeline | Cloud Build |
 | Artifacts hub | Hugging Face Hub: adapter + model with version tags, auto model card, versioned system prompt file | S3 + Model Registry | GCS + Model Registry / Model Garden |
@@ -61,12 +61,12 @@ Skeleton model: tiny Apache-2.0 model (~0.5B, e.g. Qwen2.5-0.5B-Instruct — ver
 `make setup`, `make data`, `make train`, `make eval`, `make serve`, `make test`, `make up`, `make down`, `make pipeline`.
 
 ## Definition of done — skeleton stage
-- `make up` starts MLflow, Prometheus, Grafana, vLLM and the API.
+- `make up` starts MLflow, vLLM and the API.
 - `make pipeline` runs data → training → evaluation → model registration for the tiny model.
-- The API answers with guardrails applied and metrics visible in Grafana.
+- The API answers with guardrails applied and structured JSON logs.
 
 ## Current status
-Stage: **phase 4 done** + profiles (smoke/full), train/validation/test, LR warmup + cosine. Phase 7 (ZenML) built, pending first run by the user. First full run ready (see NOTES.md). Next: phase 5 (serving; needs Docker). Update this line as phases complete (details go in PLAN.md / NOTES.md).
+Stage: **phase 5b built** (vLLM + MLflow + API in Docker Compose, `make up` / `make parity`; API image without torch), pending first run by the user. Phase 5a done; phase 7 (ZenML) built, pending first run. Phase 6 (observability) dropped. Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
 
 ## Helpers
 - `.claude/agents/llm-expert.md`: LLM fine-tuning/serving expert subagent (only spawn when the user asks for it).

@@ -5,26 +5,39 @@ description = "TuneQL: end-to-end LLM fine-tuning and MLOps pipeline for natural
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
-# Runtime dependencies are added phase by phase (data, training, serving...).
+# Runtime dependencies of the API: enough to serve through vLLM, no torch.
+# The API Docker image installs only these (see docker/api.Dockerfile).
 dependencies = [
+    "fastapi>=0.138.2",
+    "httpx2>=2.18.1",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "sqlglot>=30.40.0",
+    "uvicorn>=0.56.0",
+]
+
+[dependency-groups]
+# Training, evaluation, registry and orchestration (needs a GPU for most of it).
+ml = [
     "accelerate>=1.16.0",
     "datasets>=5.2.0",
     "mlflow>=3.18.1",
     "peft>=0.22.0",
-    "pyyaml>=6.0.4",
     "torch>=2.15.0",
     "transformers>=5.27.1",
     "trl>=1.20.0",
     "zenml[server]>=0.99.0",
 ]
-
-[dependency-groups]
 dev = [
     "dvc>=3.67.1",
     "pre-commit>=4.0",
     "pytest>=8.3",
     "ruff>=0.8",
 ]
+
+[tool.uv]
+# `uv sync` / `uv run` install everything locally; the API image opts out of both groups.
+default-groups = ["ml", "dev"]
 
 [build-system]
 requires = ["hatchling"]
@@ -44,4 +57,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+# importlib mode: test files in different folders may share a name.
+addopts = "-q --import-mode=importlib"

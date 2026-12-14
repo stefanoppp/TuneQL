@@ -1,5 +1,41 @@
 # NOTES
 
+## 2026-12-13 (phase 5b)
+
+### Progress
+- Environment verified: Docker 29.10 + Compose 5.8 (no sudo), NVIDIA Container Toolkit 1.20 (`nvidia` runtime), GPU visible in containers.
+- Phase 5b built: `compose.yaml` (MLflow + vLLM v0.35.0 + API), `docker/api.Dockerfile`, `.dockerignore`, `make up` / `down` / `logs` / `parity`.
+- Dependencies split: project deps are the API only (21 packages, no torch); training stack moved to the `ml` dependency group (installed by default with `uv sync`).
+- MLflow in Docker serves the same `mlflow.db` + `mlruns/` the pipeline writes; `make mlflow` still works without Docker (not both at once: port 5000).
+- Cleanup: removed `make clean-legacy` (no legacy outputs left), fixed a stale module path in `data/README.md`, `make help` now lists hyphenated targets, config test isolated from real `API_*` env vars. Dead-code scan of `src/`: no unused functions, classes or constants.
+- Readability pass: duplicated helpers merged (`run_info.json` read/write in `tracking.py`, `RAW_DATA_DIR` in `config/params.py`, parity reuses `normalize_sql`); simpler `parity.py`; clearer lock-closure test helper.
+- New tests: parity logic, no-torch API closure and imports, compose pinning/consistency. 106 tests pass, lint clean. Nothing was built or run with Docker yet.
+
+### Next session
+- Run once (pulls ~10 GB of images; vLLM downloads the base model into a Docker volume):
+  ```
+  uv sync                # re-sync after the dependency split
+  make up                # wait until healthy (first start can take several minutes)
+  curl from /docs at http://localhost:8080/docs
+  make parity            # expect >= 90% agreement
+  make down
+  ```
+- If `make up` fails, `make logs` shows which service; VRAM share is `VLLM_GPU_MEMORY_UTILIZATION` (default 0.4).
+- Phase 6 (Prometheus / Grafana) dropped by decision. Next: serve the registry's `production` version, then phase 8 (CI).
+
+## 2026-12-13
+
+### Progress
+- Package reorganized into layers: `core` (sql, prompt, output, guardrails), `config` (params, settings), `data`, `training`, `evaluation` (metrics, report, evaluate), `registry`, `orchestration`, `inference`, `api`. Tests mirror it (`--import-mode=importlib`). No behavior change.
+- Phase 5a: FastAPI backend. `POST /v1/generate`; `SQLService` (HTTP-agnostic) over the `SQLGenerator` port with `local` / `vllm` / `fake` backends chosen by `API_INFERENCE_BACKEND`. sqlglot read-only allow-list, input limits, timeout (504), backend errors (503), one error format with request id, JSON logs. No health endpoint (decision).
+- New deps: fastapi, uvicorn, pydantic-settings, httpx2, sqlglot (MIT).
+- 94 tests pass, lint clean. `make serve` checked with the fake backend; the local backend (GPU) is not run yet.
+
+### Next session
+- Run once after pulling this change: `make data` re-runs the DVC stages (module paths changed in `dvc.yaml`); outputs should be byte-identical (same md5 in `dvc.lock`).
+- Try `make serve` with the local backend (needs `models/smoke/adapter`) and send a request from `/docs`.
+- Phase 5b: install Docker + NVIDIA Container Toolkit, then vLLM + Docker Compose (`make up` / `make down`).
+
 ## 2026-12-11
 
 ### Progress

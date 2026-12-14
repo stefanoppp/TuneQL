@@ -27,7 +27,7 @@ Sizes per profile are set in `params.yaml` (`null` = every usable example). Full
 66,870 / 1,000 / 3,071.
 
 ## What the model sees
-Each example becomes a one-turn conversation built by `text2sql.prompt.build_messages`:
+Each example becomes a one-turn conversation built by `text2sql.core.prompt.build_messages`:
 system instruction (versioned in `prompts/`) → user (schema + question) → assistant (gold SQL).
 
 ## Columns kept

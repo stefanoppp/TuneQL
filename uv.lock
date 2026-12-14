@@ -2873,6 +2873,15 @@ wheels = [
 ]
 
 [[package]]
+name = "sqlglot"
+version = "30.40.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/3e/18eab3186c09bb3959a9b0ce630f6b3333de266f25bbec7500b7ce60c2cf/sqlglot-30.40.0.tar.gz", hash = "sha256:89be7ff89628da0e61a9ed14fa44df987ec79fab21111acf5b8890721dddc538", size = 6359477, upload-time = "2026-12-10T03:54:25.388Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/d7/085597b003ca97e84a0471606de5238fbf1e29550f17dcac80aec693367f/sqlglot-30.40.0-py3-none-any.whl", hash = "sha256:508b8a662e360206b1c5559fba2576f081603a54248db888b623f4d8f89b5617", size = 878426, upload-time = "2026-12-10T03:54:22.902Z" },
+]
+
+[[package]]
 name = "sqlmodel"
 version = "0.0.38"
 source = { registry = "https://pypi.org/simple" }
@@ -2956,16 +2965,14 @@ wheels = [
 name = "text2sql"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "ml"]
 dependencies = [
-    { name = "accelerate" },
-    { name = "datasets" },
-    { name = "mlflow" },
-    { name = "peft" },
+    { name = "fastapi" },
+    { name = "httpx2" },
+    { name = "pydantic-settings" },
     { name = "pyyaml" },
-    { name = "torch" },
-    { name = "transformers" },
-    { name = "trl" },
-    { name = "zenml", extra = ["server"] },
+    { name = "sqlglot" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -2975,18 +2982,25 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+ml = [
+    { name = "accelerate" },
+    { name = "datasets" },
+    { name = "mlflow" },
+    { name = "peft" },
+    { name = "torch" },
+    { name = "transformers" },
+    { name = "trl" },
+    { name = "zenml", extra = ["server"] },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "accelerate", specifier = ">=1.16.0" },
-    { name = "datasets", specifier = ">=5.2.0" },
-    { name = "mlflow", specifier = ">=3.18.1" },
-    { name = "peft", specifier = ">=0.22.0" },
+    { name = "fastapi", specifier = ">=0.138.2" },
+    { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pyyaml", specifier = ">=6.0.4" },
-    { name = "torch", specifier = ">=2.15.0" },
-    { name = "transformers", specifier = ">=5.27.1" },
-    { name = "trl", specifier = ">=1.20.0" },
-    { name = "zenml", extras = ["server"], specifier = ">=0.99.0" },
+    { name = "sqlglot", specifier = ">=30.40.0" },
+    { name = "uvicorn", specifier = ">=0.56.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2995,6 +3009,16 @@ dev = [
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
+]
+ml = [
+    { name = "accelerate", specifier = ">=1.16.0" },
+    { name = "datasets", specifier = ">=5.2.0" },
+    { name = "mlflow", specifier = ">=3.18.1" },
+    { name = "peft", specifier = ">=0.22.0" },
+    { name = "torch", specifier = ">=2.15.0" },
+    { name = "transformers", specifier = ">=5.27.1" },
+    { name = "trl", specifier = ">=1.20.0" },
+    { name = "zenml", extras = ["server"], specifier = ">=0.99.0" },
 ]
 
 [[package]]

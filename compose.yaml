@@ -1,0 +1,105 @@
+# Local serving stack: MLflow + vLLM (base model + LoRA adapter) + the TuneQL API.
+# Start it with `make up`, not `docker compose up`: the Makefile reads the base model,
+# its revision and the LoRA rank from params.yaml (single source of truth) and passes
+# them in as environment variables.
+#
+# Cloud equivalents: SageMaker endpoint (LMI container with vLLM) / Vertex AI endpoint
+# (vLLM serving container) for `vllm`; SageMaker / Vertex AI Experiments for `mlflow`.
+# All ports are bound to localhost only.
+
+name: tuneql
+
+services:
+  mlflow:
+    # Same version as the MLflow client in uv.lock (a test checks it), so both agree
+    # on the database schema.
+    image: ghcr.io/mlflow/mlflow:v3.18.1
+    # Serves the same store the pipeline writes to (mlflow.db + mlruns/). Runs store
+    # absolute artifact paths, so the project is mounted at its host path, and the
+    # container runs as the host user so it never creates root-owned files there.
+    user: "${HOST_UID:?run through make up}:${HOST_GID:?run through make up}"
+    environment:
+      HOME: /tmp
+    working_dir: ${PROJECT_DIR:?run through make up}
+    volumes:
+      - ${PROJECT_DIR}:${PROJECT_DIR}
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=sqlite:///${PROJECT_DIR}/mlflow.db
+      - --default-artifact-root=${PROJECT_DIR}/mlruns
+    ports:
+      - "127.0.0.1:5000:5000"
+    restart: unless-stopped
+
+  vllm:
+    image: vllm/vllm-openai:v0.35.0
+    entrypoint: ["vllm", "serve"]
+    command:
+      - ${BASE_MODEL:?run through make up}
+      - --revision=${BASE_MODEL_REVISION:?run through make up}
+      - --dtype=bfloat16
+      - --seed=42
+      # The adapter is served under one name; the API asks for it in every request.
+      - --enable-lora
+      - --lora-modules=text2sql=/adapter
+      - --max-lora-rank=${LORA_RANK:?run through make up}
+      # Longest training example is 289 tokens; 1024 leaves room for long schemas.
+      - --max-model-len=1024
+      # ~6.5 GB of 16 GB: the 0.5B model needs ~1 GB, the rest is KV cache.
+      - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.4}
+      # The model's generation_config.json (e.g. repetition_penalty) stays on, as it
+      # does in transformers' generate(): that keeps answers equal to the local backend.
+    environment:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      VLLM_NO_USAGE_STATS: "1"
+      DO_NOT_TRACK: "1"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+      - ./models/${PROFILE:-smoke}/adapter:/adapter:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      # The image has Python but not curl.
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # First start downloads the base model and captures CUDA graphs.
+      start_period: 600s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: tuneql-api:local
+    environment:
+      API_INFERENCE_BACKEND: vllm
+      API_VLLM_BASE_URL: http://vllm:8000/v1
+      API_VLLM_MODEL: text2sql
+      API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      vllm:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  # Base model weights, downloaded once by vLLM and kept across restarts.
+  hf-cache:
