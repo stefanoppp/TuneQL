@@ -3,11 +3,15 @@
 Dry-run by default: shows what would be uploaded and uploads nothing.
 
     make publish                          # dry-run (smoke profile)
-    make publish PROFILE=full CONFIRM=1   # real upload; only full-profile models
+    make publish PROFILE=full CONFIRM=1   # real upload
+
+One Hub repo holds every profile, each on its own branch so they never mix:
+    full   -> branch `main` (what users download by default), tags v1, v2, ...
+    smoke  -> branch `smoke`, tags smoke-v1, smoke-v2, ...
 
 Credentials come from environment variables, never from code or config files:
     HF_TOKEN     token with write access
-    HF_REPO_ID   target repo, e.g. your-username/text2sql-qwen2.5-0.5b-lora
+    HF_REPO_ID   target repo, e.g. your-username/TuneQL
 Locally the Makefile loads them from .env; in CI they are injected as secrets.
 """
 
@@ -22,6 +26,13 @@ from huggingface_hub import HfApi
 from mlflow import MlflowClient
 
 from text2sql.config.params import PROFILES, registered_model_name
+
+MAIN_PROFILE = "full"  # the only profile published to `main`
+
+SMOKE_NOTICE = """\
+> **Smoke build** (branch `{branch}`): trained on a tiny sample only to check that the
+> pipeline works end to end. Its scores are not meaningful: use the `main` branch.
+"""
 
 # Only what a user needs. training_args.bin is left out on purpose: it is a pickle,
 # and loading pickles from the internet can run arbitrary code.
@@ -48,6 +59,38 @@ def stage_files(artifacts_dir: Path, staging_dir: Path) -> list[Path]:
     return staged
 
 
+def hub_revision(profile: str, version: str) -> tuple[str, str]:
+    """Branch and tag for a registry version: `full` goes to `main`, other profiles to
+    a branch named after the profile, with a prefixed tag so versions never collide."""
+    if profile == MAIN_PROFILE:
+        return "main", f"v{version}"
+    return profile, f"{profile}-v{version}"
+
+
+def adapt_model_card(card: str, repo_id: str, branch: str, tag: str) -> str:
+    """Point the usage snippet at this exact release, and flag non-main builds."""
+    repo = repo_id or "<this-repo>"
+    card = card.replace('"<this-repo>"', f'"{repo}", revision="{tag}"')
+    if branch != "main":
+        card = card.replace("## Usage", SMOKE_NOTICE.format(branch=branch) + "\n## Usage", 1)
+    return card
+
+
+def upload(api: HfApi, staging_dir: Path, repo_id: str, branch: str, tag: str, message: str):
+    """Make the branch hold exactly the staged files, then tag that commit."""
+    api.create_repo(repo_id, exist_ok=True)
+    if branch != "main":
+        api.create_branch(repo_id, branch=branch, exist_ok=True)
+    api.upload_folder(
+        folder_path=staging_dir,
+        repo_id=repo_id,
+        revision=branch,
+        commit_message=message,
+        delete_patterns="*",  # drop files of older releases that are not re-uploaded
+    )
+    api.create_tag(repo_id, tag=tag, revision=branch, exist_ok=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=PROFILES, default="smoke")
@@ -61,7 +104,7 @@ def main() -> None:
     model_name = registered_model_name(args.profile)
     client = MlflowClient()
     version = client.get_model_version_by_alias(model_name, args.alias)
-    tag = f"v{version.version}"
+    branch, tag = hub_revision(args.profile, version.version)
 
     with tempfile.TemporaryDirectory() as tmp:
         artifacts_dir = Path(
@@ -70,27 +113,26 @@ def main() -> None:
         staging_dir = Path(tmp) / "staging"
         staging_dir.mkdir()
         staged = stage_files(artifacts_dir, staging_dir)
+        card = staging_dir / "README.md"
+        card.write_text(adapt_model_card(card.read_text(), repo_id, branch, tag))
 
-        print(f"Model:   {model_name} {tag} (alias '{args.alias}', run {version.run_id})")
-        print(f"Target:  {repo_id or '<HF_REPO_ID not set>'}  tag {tag}")
+        print(f"Model:   {model_name} v{version.version}", end="")
+        print(f" (alias '{args.alias}', run {version.run_id})")
+        print(f"Target:  {repo_id or '<HF_REPO_ID not set>'}  branch {branch}, tag {tag}")
         for path in staged:
             print(f"  {path.name:<28} {path.stat().st_size / 1e6:8.2f} MB")
 
         if not args.confirm:
-            print("\nDry-run: nothing uploaded. Run `make publish CONFIRM=1` to publish.")
+            print(
+                f"\nDry-run: nothing uploaded. "
+                f"Run `make publish PROFILE={args.profile} CONFIRM=1` to publish."
+            )
             return
 
-        if args.profile != "full":
-            raise SystemExit("Only full-profile models are published: run with PROFILE=full.")
         if not (token and repo_id):
             raise SystemExit("Set HF_TOKEN and HF_REPO_ID (see .env.example) to publish.")
 
-        api = HfApi(token=token)
-        api.create_repo(repo_id, exist_ok=True)
-        api.upload_folder(
-            folder_path=staging_dir, repo_id=repo_id, commit_message=f"{model_name} {tag}"
-        )
-        api.create_tag(repo_id, tag=tag, exist_ok=True)
+        upload(HfApi(token=token), staging_dir, repo_id, branch, tag, f"{model_name} {tag}")
         print(f"\nPublished https://huggingface.co/{repo_id}/tree/{tag}")
 
 

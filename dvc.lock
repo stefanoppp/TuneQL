@@ -94,28 +94,27 @@ stages:
       md5: 1c87ca9fb20eb8b98ef92731fe9ecc86
       size: 115295
   prepare@full:
-    cmd: python -m text2sql.data --profile full
+    cmd: python -m text2sql.data.prepare --profile full
     deps:
     - path: data/raw
       hash: md5
       md5: 6f7b7deed25f1c5e02269f47de46e4d6.dir
       size: 34264754
       nfiles: 2
-    - path: src/text2sql/data.py
+    - path: src/text2sql/core/sql.py
       hash: md5
-      md5: e0476d3e5e9cca3e97be376392e9eb70
-      size: 6208
-    - path: src/text2sql/sql.py
+      md5: b2ceb587827636462fc75af2f2de1a3d
+      size: 2338
+    - path: src/text2sql/data/prepare.py
       hash: md5
-      md5: 2a7482443a75efd3d872fc1cc63ff415
-      size: 2298
+      md5: 1b256d475fc132fe3460a043d320237c
+      size: 6211
     params:
       params.yaml:
         data.seed: 42
-        profiles.full:
-          train_size:
-          validation_size: 1000
-          test_size:
+        profiles.full.test_size:
+        profiles.full.train_size:
+        profiles.full.validation_size: 1000
     outs:
     - path: data/processed/full/stats.json
       hash: md5

@@ -91,6 +91,7 @@ Loss is computed on the assistant answer only (prompt/completion format).
 - [x] Adapter registered in the MLflow Model Registry with a version number, behind a quality gate (must beat the base model); aliases `candidate` / `production`.
 - [x] Model card auto-generated (dataset, hyperparameters, metrics, lineage, limitations, license).
 - [x] Publish script is dry-run by default; uploads only with `make publish CONFIRM=1`. Credentials (`HF_TOKEN`, `HF_REPO_ID`) come from env vars only.
+- [x] One Hub repo, one branch per profile: `full` -> `main` (tags `vN`), `smoke` -> `smoke` (tags `smoke-vN`); the model card points at the exact release and flags smoke builds.
 - [x] `make pipeline` runs data → train → eval → register (basic Makefile chain; ZenML in phase 7).
 
 ## Phase 5 — Serving: FastAPI + guardrails, then vLLM
@@ -143,7 +144,7 @@ materializers) and some overlap with DVC and MLflow, so ZenML only orchestrates:
 keeps versioning data and MLflow keeps tracking runs and the registry.
 
 **Acceptance criteria**
-- [ ] `make pipeline` runs data → train → eval → register as a ZenML pipeline, for both profiles. *(smoke: first successful run 2026-12-14, 58 s; full: pending)*
+- [ ] `make pipeline` runs data → train → eval → register as a ZenML pipeline, for both profiles. *(smoke: 2026-12-14, 58 s; full: 2026-12-15, 17 min 24 s, v1 at 61.8% execution accuracy)*
 - [x] The existing modules are reused as steps; no logic is duplicated.
 - [ ] ZenML dashboard runs locally and shows each run and step.
 - [ ] A failed step (e.g. quality gate) stops the pipeline with a clear error.

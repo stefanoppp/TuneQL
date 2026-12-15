@@ -42,8 +42,8 @@ evaluation against the base model, registration and GPU serving.
 
 > **Status:** walking skeleton with a small model (Qwen2.5-0.5B-Instruct + LoRA).
 > Data, training, evaluation, registry and serving (FastAPI + vLLM in Docker Compose)
-> are done and validated. ZenML orchestration runs end to end on the smoke profile;
-> the full-profile run and CI are next. See [PLAN.md](PLAN.md).
+> are done and validated. ZenML runs the whole pipeline on both profiles; the full
+> model reaches 61.8% execution accuracy (base: 40.1%). CI is next. See [PLAN.md](PLAN.md).
 
 ## How it works
 
@@ -118,7 +118,7 @@ make test      # unit tests, models are mocked
 
 ```bash
 make pipeline                # smoke run: data -> train -> evaluate -> register (~1 min)
-make pipeline PROFILE=full   # real run (~25-30 min on an RTX 4080 Super, estimated)
+make pipeline PROFILE=full   # real run (~17 min on an RTX 4080 Super)
 ```
 
 The first run downloads the dataset (~34 MB) and the base model (~1 GB) into `.cache/`.
@@ -201,7 +201,7 @@ format everywhere.
 | `make eval` | Base vs fine-tuned on the test set, report in `reports/<profile>/eval.md` |
 | `make register` | Register the adapter if it passes the quality gate |
 | `make pipeline` | Data → train → eval → register, as a ZenML pipeline |
-| `make publish` | Dry run of the Hub upload; `PROFILE=full CONFIRM=1` to upload |
+| `make publish` | Dry run of the Hub upload; `CONFIRM=1` to upload (one branch per profile) |
 | `make mlflow` / `make zenml` | Open the MLflow UI / ZenML dashboard without Docker |
 | `make serve` | Run the API without Docker at http://localhost:8080/docs |
 | `make up` / `make down` | Start / stop MLflow, vLLM and the API with Docker Compose |
@@ -221,7 +221,7 @@ never share files: data, adapters, reports and registry entries are separate.
 | Profile | Train / validation / test | Epochs | Time | Use it for |
 |---|---|---|---|---|
 | `smoke` | 1,000 / 200 / 200 | 2 | ~1 min | Checking that the pipeline works after a change |
-| `full` | 66,870 / 1,000 / 3,071 | 1 | ~25-30 min (estimated) | Real runs; only these are published |
+| `full` | 66,870 / 1,000 / 3,071 | 1 | ~17 min | Real runs; published to the Hub's `main` branch |
 
 ## Configuration and secrets
 
@@ -233,8 +233,8 @@ Credentials are read **only** from environment variables. Copy `.env.example` to
 
 | Variable | Needed for | Purpose |
 |---|---|---|
-| `HF_TOKEN` | `make publish PROFILE=full CONFIRM=1` | Hugging Face token with write access |
-| `HF_REPO_ID` | `make publish` | Target repo, e.g. `your-username/text2sql-qwen2.5-0.5b-lora` |
+| `HF_TOKEN` | `make publish CONFIRM=1` | Hugging Face token with write access |
+| `HF_REPO_ID` | `make publish` | Target repo, e.g. `your-username/TuneQL` (created on first publish) |
 | `API_*` | `make serve` | Backend, adapter, vLLM URL, limits and timeout (see `.env.example`) |
 
 ## API
@@ -309,17 +309,22 @@ same prompt and greedy decoding; the adapter is the only difference.
 - **Paired comparison:** how many questions the adapter fixed and broke, with an exact McNemar test.
 - Breakdown by query complexity (aggregation, joins, subqueries, window functions…).
 
-**Current results (smoke profile, 200 test questions, ±7 points margin of error):**
+**Current results (full profile, 3,071 test questions, ±1.8 points margin of error):**
 
-| Model | Execution accuracy |
-|---|---|
-| Base (Qwen2.5-0.5B-Instruct) | 41.5% |
-| Registry `production` (v1) | **54.5%** |
-| Latest run (v3, kept as `candidate`) | 51.0% (fixed 30, broke 11, McNemar p = 0.004) |
+| Metric | Base | Fine-tuned (v1, `production`) |
+|---|---|---|
+| Execution accuracy | 40.1% | **61.8%** |
+| SQL that runs | 81.8% | 98.0% |
+| Exact match | 18.7% | 34.2% |
 
-The latest run beat the base model but not production, so the quality gate kept it as
-a candidate. Full report of the latest run: [reports/smoke/eval.md](reports/smoke/eval.md).
-Full-profile results (3,071 test questions, ±1.8 points) will replace these.
+The adapter fixed 809 questions and broke 143 (McNemar p = 1.9e-113). It improves
+every complexity class, most on aggregations (28.2% → 60.5%) and single joins
+(27.8% → 57.8%); window functions stay hard (8.5% → 22.2%). Training took 14 min
+with a peak of 2.1 GB of VRAM. Full report: [reports/full/eval.md](reports/full/eval.md).
+
+The smoke profile (1,000 training examples, 200 test questions) reaches 54.5% vs 41.5%
+for the base model ([report](reports/smoke/eval.md)); its test set is different, so
+the two profiles are not directly comparable.
 
 ## Model versioning
 
@@ -329,9 +334,24 @@ Every training run that beats the base model becomes a new version of
 - `candidate`: the latest version that passed the quality gate.
 - `production`: the best version so far, compared only against versions evaluated on the same test set. Rollback = point it to an older version.
 
-Each Hub release is tagged with its registry version (`v1`, `v2`, …) and ships the
-adapter, an auto-generated model card (metrics, hyperparameters, lineage,
-limitations, license), the evaluation report and the versioned system prompt.
+`make publish` uploads the `production` version to a single Hugging Face model repo
+(`HF_REPO_ID`), one branch per profile so they never mix:
+
+| Profile | Hub branch | Tags | Download with |
+|---|---|---|---|
+| `full` | `main` (the default download) | `v1`, `v2`, … | `revision="v1"` |
+| `smoke` | `smoke` | `smoke-v1`, `smoke-v2`, … | `revision="smoke-v1"` |
+
+Each release ships the adapter, an auto-generated model card (metrics,
+hyperparameters, lineage, limitations, license; smoke builds carry a warning), the
+evaluation report and the versioned system prompt. The branch holds exactly the
+files of its latest release; older releases stay reachable through their tags.
+Publishing is a dry run unless `CONFIRM=1` is given:
+
+```bash
+make publish PROFILE=full               # show what would be uploaded, upload nothing
+make publish PROFILE=full CONFIRM=1     # upload to branch main, tag vN
+```
 
 ## Data
 
@@ -360,7 +380,7 @@ training split. The [data card](data/README.md) explains every decision.
 - [x] Foundations, versioned data, LoRA training, evaluation, registry + Hub publishing
 - [x] Serving API: FastAPI with SQL guardrails and swappable inference backends
 - [x] Serving: vLLM in Docker Compose (`make up`, parity check 94%)
-- [ ] Orchestration with ZenML *(smoke profile runs end to end; full profile pending)*
+- [x] Orchestration with ZenML (both profiles run end to end)
 - [ ] Serve the registry's `production` version (today `make up` serves the latest adapter on disk)
 - [ ] CI: GitHub Actions
 - [ ] Shadow / canary releases between adapter versions

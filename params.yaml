@@ -17,7 +17,7 @@ profiles:
     validation_size: 200
     test_size: 200
     epochs: 2  # few examples: seeing each one twice helps
-  full:  # the real run, ~25-30 min on an RTX 4080 Super
+  full:  # the real run, ~17 min on an RTX 4080 Super
     train_size: null
     validation_size: 1000
     test_size: null

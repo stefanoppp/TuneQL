@@ -1,5 +1,18 @@
 # NOTES
 
+## 2026-12-15
+
+### Progress
+- README restructured (logo header, "How it works", quickstart in steps, annotated layout) via the new project skill `.claude/skills/readme-docs`.
+- Hub publishing: one repo, one branch per profile (`full` -> `main`, tags `vN`; `smoke` -> `smoke`, tags `smoke-vN`). Model card points at the exact release and flags smoke builds. 112 tests pass, lint clean; smoke dry-run checked. Nothing uploaded yet.
+- MLflow: the pre-profile model was renamed `text2sql-qwen2.5-0.5b-lora-legacy` (kept as history), so full versions start at v1.
+- First full run (`make pipeline PROFILE=full`): 17 min 24 s (train 14 min 17 s, eval 2 min 54 s), peak VRAM 2.13 GB, eval loss 0.185. Execution accuracy 40.1% -> 61.8% on 3,071 test questions (fixed 809, broke 143, McNemar p = 1.9e-113). Registered as v1 `production`.
+
+### Next session
+- Publish: `make publish PROFILE=full` (dry-run), then `CONFIRM=1` to create the Hub repo and upload to `main` (repo is created public).
+- Optional: `make eval PROFILE=full ADAPTER=smoke` to compare base / smoke / full on the same test set (not built yet).
+- Serve the registry's `production` version with `make up` (today it serves the adapter on disk), then phase 8 (CI).
+
 ## 2026-12-13 (phase 5b)
 
 ### Progress
