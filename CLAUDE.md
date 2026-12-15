@@ -55,7 +55,7 @@ Hugging Face publishing script: **dry-run by default**; publishes only with an e
 
 Keep the data design open to a future **rioplatense Spanish dataset** contribution to **SomosNLP**.
 
-Skeleton model: tiny Apache-2.0 model (~0.5B, e.g. Qwen2.5-0.5B-Instruct — verify license), very few steps; the real model is chosen later.
+Base model: set only in `params.yaml` (`model:` section); currently Qwen2.5-Coder-1.5B-Instruct (Apache-2.0, verified). The skeleton was validated with Qwen2.5-0.5B-Instruct. Code follows the FTI split (`feature_pipeline`, `training_pipeline`, `inference_pipeline`), enforced by `tests/test_architecture.py`.
 
 ## Makefile targets (contract)
 `make setup`, `make data`, `make train`, `make eval`, `make serve`, `make test`, `make up`, `make down`, `make pipeline`.
@@ -66,7 +66,7 @@ Skeleton model: tiny Apache-2.0 model (~0.5B, e.g. Qwen2.5-0.5B-Instruct — ver
 - The API answers with guardrails applied and structured JSON logs.
 
 ## Current status
-Stage: **phase 5 done** (5b validated: `make up` healthy, `make parity` 94%). Phase 7 (ZenML): smoke and full runs succeeded (full v1: 61.8% execution accuracy). Phase 6 (observability) dropped. Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
+Stage: **phase 5 done** (5b validated: `make up` healthy, `make parity` 94%). Phase 7 (ZenML): smoke and full runs succeeded with the 0.5B model (61.8% execution accuracy). Phase 6 (observability) dropped. Phase 10 done (model-agnostic FTI; Coder-1.5B full: 65.8% execution accuracy, published to the Hub as v1). Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
 
 ## Helpers
 - `.claude/agents/llm-expert.md`: LLM fine-tuning/serving expert subagent (only spawn when the user asks for it).

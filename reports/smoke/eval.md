@@ -1,8 +1,8 @@
 # Evaluation report
 
 - **profile:** `smoke`
-- **base_model:** `Qwen/Qwen2.5-0.5B-Instruct@7ae5576`
-- **adapter_run_id:** `660a469e0c374e3388349763316950df`
+- **base_model:** `Qwen/Qwen2.5-Coder-1.5B-Instruct@2e1fd39`
+- **adapter_run_id:** `b5f8830494174c728cb3f1622b5692d6`
 - **test_examples:** `200`
 - **test_data_version:** `47b5d64e12114bbdf497fb0e12f160cb`
 - **prompt_version:** `v1`
@@ -11,23 +11,23 @@
 
 | Metric | Base | Fine-tuned | Δ |
 |---|---|---|---|
-| execution_match | 41.5% | 51.0% | +9.5% |
-| exact_match | 21.0% | 26.0% | +5.0% |
-| executes | 83.5% | 90.0% | +6.5% |
+| execution_match | 50.0% | 62.5% | +12.5% |
+| exact_match | 27.0% | 31.0% | +4.0% |
+| executes | 88.0% | 96.5% | +8.5% |
 | clean_format | 100.0% | 100.0% | +0.0% |
 
-Paired comparison: fine-tuning **fixed 30** examples and **broke 11** (exact McNemar p = 0.0043).
+Paired comparison: fine-tuning **fixed 36** examples and **broke 11** (exact McNemar p = 0.00035).
 
 ## Execution accuracy by complexity
 
 | Complexity | n | Base | Fine-tuned |
 |---|---|---|---|
-| aggregation | 44 | 31.8% | 50.0% |
-| basic SQL | 102 | 58.8% | 63.7% |
-| multiple_joins | 5 | 0.0% | 20.0% |
+| aggregation | 44 | 40.9% | 65.9% |
+| basic SQL | 102 | 66.7% | 70.6% |
+| multiple_joins | 5 | 20.0% | 20.0% |
 | set operations | 1 | 0.0% | 100.0% |
-| single join | 30 | 23.3% | 33.3% |
-| subqueries | 7 | 28.6% | 42.9% |
+| single join | 30 | 36.7% | 60.0% |
+| subqueries | 7 | 28.6% | 57.1% |
 | window functions | 11 | 0.0% | 0.0% |
 
 ## Metric definitions

@@ -13,7 +13,6 @@ import yaml
 
 PROFILES = ("smoke", "full")
 RAW_DATA_DIR = Path("data/raw")  # original dataset files, never modified
-BASE_MODEL_NAME = "text2sql-qwen2.5-0.5b-lora"
 
 
 @dataclass(frozen=True)
@@ -48,9 +47,19 @@ def profile_paths(profile: str) -> ProfilePaths:
     )
 
 
-def registered_model_name(profile: str) -> str:
-    """Smoke models get their own registry entry so they never compete with real ones."""
-    return BASE_MODEL_NAME if profile == "full" else f"{BASE_MODEL_NAME}-{profile}"
+def model_slug(base_model: str) -> str:
+    """`Org/Some-Model-1.5B-Instruct` -> `some-model-1.5b-instruct`."""
+    return base_model.split("/")[-1].lower()
+
+
+def registered_model_name(profile: str, base_model: str) -> str:
+    """Registry entry for the adapters of `base_model`: `text2sql-<model-slug>-lora`.
+
+    Each base model gets its own entry (an adapter only works on its own base), and
+    smoke models get their own too, so they never compete with real ones.
+    """
+    name = f"text2sql-{model_slug(base_model)}-lora"
+    return name if profile == "full" else f"{name}-{profile}"
 
 
 def parse_profile(description: str | None = None) -> str:

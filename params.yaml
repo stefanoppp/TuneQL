@@ -2,7 +2,8 @@
 # each stage uses, so changing a value here re-runs only what depends on it.
 
 data:
-  dataset: gretelai/synthetic_text_to_sql  # Apache-2.0
+  dataset: gretelai/synthetic_text_to_sql
+  license: apache-2.0  # Hugging Face license id; goes into the model card
   revision: 740ab236e64503fba51be1101df7a1be83bf455d  # pinned commit, never "main"
   files:  # original files, copied unchanged to data/raw/
     train: synthetic_text_to_sql_train.snappy.parquet
@@ -23,9 +24,13 @@ profiles:
     test_size: null
     epochs: 1  # ~67k examples: one pass is usually enough (check the validation curve)
 
+# The base model. Swapping it only means editing this section (check the license
+# first); registry names, model card and serving all derive from it.
 model:
-  name: Qwen/Qwen2.5-0.5B-Instruct  # Apache-2.0
-  revision: 7ae557604adf67be50417f59c2c2f167def9a775  # pinned commit: a LoRA only works on the exact base it was trained on
+  name: Qwen/Qwen2.5-Coder-1.5B-Instruct
+  revision: 2e1fd397ee46e1388853d2af2c993145b0f1098a  # pinned commit: a LoRA only works on the exact base it was trained on
+  license: apache-2.0  # Hugging Face license id, verified on the model page
+  dtype: bfloat16  # weights dtype for training and local inference
 
 train:
   prompt_file: prompts/text2sql_v1.yaml

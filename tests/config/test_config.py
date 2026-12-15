@@ -13,9 +13,19 @@ def test_profiles_never_share_files():
     )
 
 
-def test_smoke_models_get_their_own_registry_entry():
-    assert registered_model_name("full") == "text2sql-qwen2.5-0.5b-lora"
-    assert registered_model_name("smoke") == "text2sql-qwen2.5-0.5b-lora-smoke"
+def test_registry_name_derives_from_the_base_model():
+    assert registered_model_name("full", "Org/Some-Model-1.5B-Instruct") == (
+        "text2sql-some-model-1.5b-instruct-lora"
+    )
+    assert registered_model_name("smoke", "Org/Some-Model-1.5B-Instruct") == (
+        "text2sql-some-model-1.5b-instruct-lora-smoke"
+    )
+
+
+def test_model_section_is_complete():
+    model = load_params(PARAMS_FILE)["model"]
+    assert {"name", "revision", "license", "dtype"} <= set(model)
+    assert len(model["revision"]) == 40, "pin the base model to a full commit hash"
 
 
 def test_every_profile_defines_split_sizes_and_epochs():

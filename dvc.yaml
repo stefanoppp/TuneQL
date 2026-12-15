@@ -2,9 +2,9 @@
 stages:
   # Original dataset, copied byte for byte. Nothing else writes to data/raw/.
   download:
-    cmd: python -m text2sql.data.download
+    cmd: python -m text2sql.feature_pipeline.download
     deps:
-      - src/text2sql/data/download.py
+      - src/text2sql/feature_pipeline/download.py
     params:
       - data.dataset
       - data.revision
@@ -16,10 +16,10 @@ stages:
   prepare:
     foreach: ${profiles}
     do:
-      cmd: python -m text2sql.data.prepare --profile ${key}
+      cmd: python -m text2sql.feature_pipeline.prepare --profile ${key}
       deps:
         - data/raw
-        - src/text2sql/data/prepare.py
+        - src/text2sql/feature_pipeline/prepare.py
         - src/text2sql/core/sql.py
       params:
         - data.seed

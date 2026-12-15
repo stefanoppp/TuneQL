@@ -8,10 +8,16 @@
 - MLflow: the pre-profile model was renamed `text2sql-qwen2.5-0.5b-lora-legacy` (kept as history), so full versions start at v1.
 - First full run (`make pipeline PROFILE=full`): 17 min 24 s (train 14 min 17 s, eval 2 min 54 s), peak VRAM 2.13 GB, eval loss 0.185. Execution accuracy 40.1% -> 61.8% on 3,071 test questions (fixed 809, broke 143, McNemar p = 1.9e-113). Registered as v1 `production`.
 
+- Phase 10 (model-agnostic FTI): package split into `feature_pipeline`, `training_pipeline`, `inference_pipeline` (+ shared `core`, `config`, `modeling.py`, `tracking.py`); ZenML split into feature + training pipelines. Base model now set only in `params.yaml` (name, revision, license, dtype); registry name and model card derive from it. `tests/test_architecture.py` enforces import boundaries and no hard-coded model ids. 120 tests pass, lint clean.
+- Base model switched to Qwen2.5-Coder-1.5B-Instruct (Apache-2.0, revision `2e1fd39`, verified on the Hub). All 0.5B outputs deleted by decision (adapters, reports, MLflow store, cached weights, vLLM `hf-cache` volume); its 61.8% kept as a README baseline.
+
+- Coder-1.5B runs: smoke 3 min, 62.5% (base 50.0%); full 46 min 24 s (train 42 min 15 s, peak VRAM 5.19 GB, eval loss 0.156, eval 4 min 9 s): 65.8% execution accuracy (base 49.4%; fixed 646, broke 142, McNemar p = 1.6e-77). Processed data md5 unchanged after the module move.
+- Hub: the 0.5B release had been published (`main`, tag `v1`). Its tag was deleted and the 1.5B full model published as `v1` on `main` (verified: tag and branch on the same commit, card names the 1.5B base). `publish.py` now refuses to reuse an existing tag instead of silently keeping the old one.
+- During the full eval the desktop shell (quickshell) and Spotify segfaulted in Qt network code and restarted; no GPU/driver errors or OOM in the logs, the run was unaffected.
+
 ### Next session
-- Publish: `make publish PROFILE=full` (dry-run), then `CONFIRM=1` to create the Hub repo and upload to `main` (repo is created public).
-- Optional: `make eval PROFILE=full ADAPTER=smoke` to compare base / smoke / full on the same test set (not built yet).
-- Serve the registry's `production` version with `make up` (today it serves the adapter on disk), then phase 8 (CI).
+- Serve the registry's `production` version with `make up` (vLLM volume was deleted: first start downloads the 1.5B weights, ~3 GB), then phase 8 (CI).
+- Optional: speed up training with TRL `packing` and a larger batch (GPU sat at ~60-90%); evaluate with vLLM instead of `generate`.
 
 ## 2026-12-13 (phase 5b)
 

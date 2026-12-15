@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+Message = dict[str, str]  # {"role": ..., "content": ...}
+
 
 @dataclass(frozen=True)
 class Prompt:
@@ -24,7 +26,7 @@ def load_prompt(path: str | Path) -> Prompt:
 
 def build_messages(
     prompt: Prompt, schema: str, question: str, sql: str | None = None
-) -> list[dict[str, str]]:
+) -> list[Message]:
     """Build a one-turn conversation.
 
     Pass `sql` when building a training example: it becomes the assistant answer

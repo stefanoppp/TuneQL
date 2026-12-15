@@ -18,6 +18,11 @@ def extract_sql(output: str) -> str:
     return statements[0] if statements else text
 
 
+def normalize_sql(sql: str) -> str:
+    """Lowercase, collapse whitespace, drop the trailing semicolon: for text comparisons."""
+    return " ".join(sql.lower().split()).rstrip(";").strip()
+
+
 def is_clean_format(output: str) -> bool:
     """True if the model answered with bare SQL, as the system prompt asks."""
     text = output.strip()

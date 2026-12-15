@@ -42,9 +42,9 @@ that comes after those three.
 | Data pipeline | `dvc.yaml`, `data/README.md` |
 | Serving stack, ports | `compose.yaml`, `docker/api.Dockerfile` |
 | Environment variables | `.env.example`, `src/text2sql/config/settings.py` |
-| API contract, errors | `src/text2sql/api/` (routes, schemas, errors) |
+| API contract, errors | `src/text2sql/inference_pipeline/api/` (routes, schemas, errors) |
 | Results | `reports/<profile>/eval.md` |
-| Layout | `find src -name '*.py'`, top-level files |
+| Layout, dependency rules | `find src -name '*.py'`, `tests/test_architecture.py`, top-level files |
 | Python version, deps | `.python-version`, `pyproject.toml` |
 
 ## Required structure
@@ -57,7 +57,8 @@ Keep this order. Sections may be short, but none of the first six may be missing
    header uses an HTML `<h1>` only if the logo is missing.
 2. **What is TuneQL**: 2–3 sentences (problem + approach), a "highlights" list
    (one line each), and a status callout matching `PLAN.md`.
-3. **How it works**: the end-to-end flow as numbered steps (data → train → evaluate →
+3. **How it works**: the FTI split first (feature / training / inference pipeline:
+   what each does, reads and writes), then the end-to-end flow as numbered steps (data → train → evaluate →
    register → serve), each naming its `make` target and where its output lands, then
    the architecture Mermaid diagram and one line per tool explaining its role.
 4. **Quickstart**: requirements (with disk/VRAM numbers), then copy-pasteable blocks
@@ -67,6 +68,8 @@ Keep this order. Sections may be short, but none of the first six may be missing
    outputs (`data/`, `models/`, `reports/`, `mlruns/`), marking which folders are
    generated, which are versioned by DVC and which must never be edited by hand
    (`data/raw/`).
+   Keep the "Changing the base model" section in sync with the `model` section of
+   `params.yaml`.
 6. **Commands**: table of `make` targets, consistent with `make help`.
 7. Reference sections, as needed: profiles, configuration and secrets, API (request,
    response, guardrails, errors, design), evaluation and current results, model

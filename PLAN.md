@@ -18,6 +18,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | 7 | Orchestration: ZenML | 🟨 |
 | 8 | CI: GitHub Actions | ⬜ |
 | 9 | Online evaluation: shadow + canary (optional) | ⬜ |
+| 10 | Model-agnostic FTI pipelines (base model swap: Qwen2.5-Coder-1.5B) | ✅ |
 
 ---
 
@@ -165,6 +166,49 @@ keeps versioning data and MLflow keeps tracking runs and the registry.
 - [ ] Shadow mode: `v2` answers a copy of the traffic, only `v1` answers are returned.
 - [ ] Canary: configurable % of traffic routed to `v2`, using vLLM multi-LoRA.
 - [ ] JSON logs carry the adapter version, so both can be compared (errors, latency, guardrail rejections).
+
+## Phase 10 — Model-agnostic FTI pipelines
+
+**Goal:** changing the base model is a `params.yaml` edit, and the code follows the
+FTI split (feature / training / inference pipelines), each in its own package. The
+base model moves from Qwen2.5-0.5B-Instruct to **Qwen2.5-Coder-1.5B-Instruct**
+(Apache-2.0, not gated, pinned at `2e1fd397ee46e1388853d2af2c993145b0f1098a`; verified
+on the Hub 2026-12-15). One model at a time: all 0.5B outputs (adapters, reports,
+MLflow store, cached weights) were deleted by decision; its result is kept as a
+baseline line in the README (61.8% execution accuracy on the full test set).
+
+**Why FTI:** the three pipelines only talk through shared storage, never through
+imports: the feature pipeline writes versioned examples (`data/processed`, DVC), the
+training pipeline reads them and writes adapters to the model registry (MLflow), the
+inference pipeline reads from the registry. Each can be rerun, scaled or ported to
+the cloud on its own (SageMaker Processing / Training / Endpoints; Vertex AI
+Pipelines / Custom Training / Endpoints).
+
+**Structure** (existing modules moved, no logic duplicated)
+
+```
+src/text2sql/
+  core/                 pure domain logic (sql, prompt, output, guardrails)
+  config/               params.yaml, registry naming, API settings
+  modeling.py           the only place that loads a base model + tokenizer
+  tracking.py           lineage
+  feature_pipeline/     download, prepare
+  training_pipeline/    train, evaluate, metrics, report, register, model_card
+  inference_pipeline/   api/, generators/ (base, local, vllm, fake, factory), parity, publish
+  orchestration/        ZenML: feature pipeline + training pipeline; `make pipeline` runs both
+```
+
+**Acceptance criteria**
+- [x] Switching the base model touches only `params.yaml` (`model.name`, `revision`, `license`, `dtype`); `tests/test_architecture.py` fails if a model id appears in `src/`.
+- [x] Registry name derived from the base model: `text2sql-<model-slug>-lora[-<profile>]`.
+- [x] Model card license and base model come from `params.yaml` (`model.license`, `data.license`).
+- [x] One model loader (`modeling.py`) used by training, evaluation and the local backend.
+- [x] Import-boundary test: the three pipelines never import each other; shared modules never import a pipeline; the API image still has no torch.
+- [x] ZenML split into a feature pipeline and a training pipeline; the training pipeline fails early if the features are missing.
+- [x] `make test` (120 tests) and `make lint` green; Makefile targets unchanged.
+- [x] README: FTI section, updated layout, "Changing the base model".
+- [x] `dvc repro` gives byte-identical processed data (same md5 in `dvc.lock`) after the module move.
+- [x] `make pipeline` with Coder-1.5B: smoke 3 min (62.5%); full 46 min 24 s (train 42 min, peak 5.2 GB VRAM, eval 4 min): **65.8%** execution accuracy vs base 49.4% (0.5B baseline: 61.8%). Published to the Hub as `v1` on `main`, replacing the 0.5B release.
 
 ---
 

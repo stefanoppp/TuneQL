@@ -35,9 +35,9 @@ stages:
       md5: fbcc928fbc9e8662d3416b5a73d88a54
       size: 586479
   download:
-    cmd: python -m text2sql.data.download
+    cmd: python -m text2sql.feature_pipeline.download
     deps:
-    - path: src/text2sql/data/download.py
+    - path: src/text2sql/feature_pipeline/download.py
       hash: md5
       md5: 1714d51bea56d7e0757e16727d742d82
       size: 1102
@@ -55,7 +55,7 @@ stages:
       size: 34264754
       nfiles: 2
   prepare@smoke:
-    cmd: python -m text2sql.data.prepare --profile smoke
+    cmd: python -m text2sql.feature_pipeline.prepare --profile smoke
     deps:
     - path: data/raw
       hash: md5
@@ -66,7 +66,7 @@ stages:
       hash: md5
       md5: b2ceb587827636462fc75af2f2de1a3d
       size: 2338
-    - path: src/text2sql/data/prepare.py
+    - path: src/text2sql/feature_pipeline/prepare.py
       hash: md5
       md5: 1b256d475fc132fe3460a043d320237c
       size: 6211
@@ -94,7 +94,7 @@ stages:
       md5: 1c87ca9fb20eb8b98ef92731fe9ecc86
       size: 115295
   prepare@full:
-    cmd: python -m text2sql.data.prepare --profile full
+    cmd: python -m text2sql.feature_pipeline.prepare --profile full
     deps:
     - path: data/raw
       hash: md5
@@ -105,7 +105,7 @@ stages:
       hash: md5
       md5: b2ceb587827636462fc75af2f2de1a3d
       size: 2338
-    - path: src/text2sql/data/prepare.py
+    - path: src/text2sql/feature_pipeline/prepare.py
       hash: md5
       md5: 1b256d475fc132fe3460a043d320237c
       size: 6211

@@ -54,6 +54,13 @@ def execute(schema: str, data: str, sql: str, max_steps: int = MAX_STEPS) -> lis
     Raises sqlite3.Error if any statement fails or the query takes more than
     `max_steps` instructions (e.g. an infinite recursive CTE).
     """
+    return query(schema, data, sql, max_steps)[1]
+
+
+def query(
+    schema: str, data: str, sql: str, max_steps: int = MAX_STEPS
+) -> tuple[list[str], list[tuple]]:
+    """Like `execute`, but also returns the column names of the result."""
     with closing(sqlite3.connect(":memory:")) as db:
         db.executescript(schema)
         db.executescript(data)
@@ -66,4 +73,6 @@ def execute(schema: str, data: str, sql: str, max_steps: int = MAX_STEPS) -> lis
             return calls * 1000 > max_steps
 
         db.set_progress_handler(too_long, 1000)
-        return db.execute(sql).fetchall()
+        cursor = db.execute(sql)
+        columns = [column[0] for column in cursor.description or ()]
+        return columns, cursor.fetchall()

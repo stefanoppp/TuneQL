@@ -48,7 +48,7 @@ services:
       - --max-lora-rank=${LORA_RANK:?run through make up}
       # Longest training example is 289 tokens; 1024 leaves room for long schemas.
       - --max-model-len=1024
-      # ~6.5 GB of 16 GB: the 0.5B model needs ~1 GB, the rest is KV cache.
+      # ~6.5 GB of 16 GB: the base model weights (~3 GB for 1.5B in bf16), the rest is KV cache.
       - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.4}
       # The model's generation_config.json (e.g. repetition_penalty) stays on, as it
       # does in transformers' generate(): that keeps answers equal to the local backend.

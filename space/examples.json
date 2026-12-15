@@ -1,0 +1,27 @@
+[
+  {
+    "question": "List all unique skills in the 'employee_skills' table",
+    "schema": "CREATE TABLE employee_skills (employee_id INT, skill_name VARCHAR(50), experience_years INT);",
+    "data": "INSERT INTO employee_skills (employee_id, skill_name, experience_years) VALUES (1, 'sustainable_manufacturing', 3), (2, 'quality_control', 1), (3, 'sustainable_manufacturing', 5);"
+  },
+  {
+    "question": "What is the average landfill tipping fee for each region?",
+    "schema": "CREATE TABLE Landfill_All (region VARCHAR(20), tipping_fee DECIMAL(5,2));\nCREATE TABLE Waste_Generation_All (industry VARCHAR(20), region VARCHAR(20), waste_quantity INT);",
+    "data": "INSERT INTO Landfill_All (region, tipping_fee) VALUES ('North', 50.00), ('South', 55.00), ('East', 45.00), ('West', 60.00), ('Central', 40.00);\nINSERT INTO Waste_Generation_All (industry, region, waste_quantity) VALUES ('Manufacturing', 'North', 1000), ('Manufacturing', 'South', 1500), ('Retail', 'North', 500), ('Retail', 'East', 700), ('Agriculture', 'West', 2000), ('Manufacturing', 'West', 2500), ('Retail', 'West', 800);"
+  },
+  {
+    "question": "What is the most common age range for patients diagnosed with heart disease in rural Australia, and how many nurses serve those patients?",
+    "schema": "CREATE TABLE patients (patient_id INT, age INT, diagnosis VARCHAR(255), location VARCHAR(255));\nCREATE TABLE nurses (nurse_id INT, specialty VARCHAR(255), location VARCHAR(255));",
+    "data": "INSERT INTO patients (patient_id, age, diagnosis, location) VALUES (4, 58, 'heart disease', 'rural Australia');\nINSERT INTO patients (patient_id, age, diagnosis, location) VALUES (5, 62, 'heart disease', 'rural Australia');\nINSERT INTO nurses (nurse_id, specialty, location) VALUES (40, 'cardiac nurse', 'rural Australia');\nINSERT INTO nurses (nurse_id, specialty, location) VALUES (41, 'cardiac nurse', 'rural Australia');"
+  },
+  {
+    "question": "Calculate the biomass of fish in the Salmon farm by weight and date",
+    "schema": "CREATE TABLE FishBiomass (fish_id INT, farm_id INT, weight DECIMAL(5,2), date DATE);",
+    "data": "INSERT INTO FishBiomass (fish_id, farm_id, weight, date) VALUES (201, 2, 0.6, '2022-01-01'), (202, 2, 0.7, '2022-01-02');"
+  },
+  {
+    "question": "Who are the top 2 artists with the most songs in the country genre?",
+    "schema": "CREATE TABLE artists (id INT, name TEXT);\nCREATE TABLE songs_artists (song_id INT, artist_id INT);\nCREATE TABLE songs (id INT, title TEXT, length FLOAT, genre TEXT);",
+    "data": "INSERT INTO artists (id, name) VALUES (1, 'Artist1'), (2, 'Artist2'), (3, 'Artist3');\nINSERT INTO songs_artists (song_id, artist_id) VALUES (1, 1), (2, 2), (3, 1), (4, 3);\nINSERT INTO songs (id, title, length, genre) VALUES (1, 'Song1', 3.2, 'country'), (2, 'Song2', 4.1, 'rock'), (3, 'Song3', 3.8, 'pop'), (4, 'Song4', 2.1, 'country');"
+  }
+]

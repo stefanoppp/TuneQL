@@ -1,0 +1,10 @@
+# Gradio itself comes from `sdk_version` in README.md.
+# Same versions as uv.lock, so the Space generates like local evaluation did.
+# torch is the newest version ZeroGPU supports (2.8.0 to 2.13.0 as of 2026-12);
+# training used 2.15.0: small numeric differences in generation are possible.
+torch==2.13.0
+transformers==5.27.1
+peft==0.22.0
+sqlglot==30.40.0
+pyyaml==6.0.4
+pydantic-settings==2.16.4

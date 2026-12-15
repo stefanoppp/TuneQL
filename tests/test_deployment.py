@@ -59,9 +59,9 @@ def test_api_runtime_dependencies_exclude_the_training_stack():
 def test_api_with_vllm_backend_never_imports_torch():
     code = (
         "import sys\n"
-        "from text2sql.api.app import create_app\n"
+        "from text2sql.inference_pipeline.api.app import create_app\n"
         "from text2sql.config.settings import ServingSettings\n"
-        "from text2sql.inference.factory import create_generator\n"
+        "from text2sql.inference_pipeline.generators.factory import create_generator\n"
         "create_generator(ServingSettings(inference_backend='vllm'))\n"
         "create_app(ServingSettings(inference_backend='vllm'))\n"
         f"print(sorted(m for m in sys.modules if m.split('.')[0] in {sorted(HEAVY)!r}))\n"
