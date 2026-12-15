@@ -1,25 +1,64 @@
-# TuneQL
+<p align="center">
+  <img src="docs/assets/tuneql-logo.webp" alt="TuneQL" width="240">
+</p>
 
-An end-to-end **LLM fine-tuning and MLOps pipeline for natural-language-to-SQL**:
-versioned data, LoRA training, execution-based evaluation and a model registry, in a
-modular, fully local pipeline. Open source, zero cost, built on a single consumer GPU.
+<p align="center">
+  <b>Fine-tune, evaluate and serve an open-source LLM that turns questions into SQL.</b><br>
+  End-to-end MLOps on a single consumer GPU. Fully local, zero cost.
+</p>
+
+<p align="center">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-blue">
+  <img alt="PEFT + TRL" src="https://img.shields.io/badge/training-PEFT%20%2B%20TRL-orange">
+  <img alt="MLflow" src="https://img.shields.io/badge/tracking-MLflow-0194E2">
+  <img alt="vLLM" src="https://img.shields.io/badge/serving-vLLM-7B61FF">
+  <img alt="ZenML" src="https://img.shields.io/badge/orchestration-ZenML-431D93">
+</p>
+
+---
+
+**Contents:** [What is TuneQL](#what-is-tuneql) · [How it works](#how-it-works) ·
+[Quickstart](#quickstart) · [Repository layout](#repository-layout) ·
+[Commands](#commands) · [Profiles](#profiles) · [Configuration](#configuration-and-secrets) ·
+[API](#api) · [Evaluation](#evaluation) · [Model versioning](#model-versioning) ·
+[Data](#data) · [Cloud equivalents](#tooling-and-cloud-equivalents) · [Roadmap](#roadmap)
+
+## What is TuneQL
+
+TuneQL is a **text-to-SQL** model trained and run by a complete, reproducible MLOps
+pipeline. You give it a question in plain English and a database schema, and it
+answers with **one safe, read-only SQL query**. Every step that produces the model
+is versioned, measured and repeatable: data preparation, LoRA fine-tuning,
+evaluation against the base model, registration and GPU serving.
+
+- **Versioned data:** the original dataset stays byte-identical; cleaning writes a separate derived dataset. Both are tracked with DVC.
+- **LoRA fine-tuning:** PEFT + TRL, with a validation split, warmup and cosine schedule.
+- **Traceable runs:** every MLflow run records params, curves, git commit, data version and prompt version.
+- **Fair evaluation:** base and fine-tuned models answer the same frozen test set; SQL is *executed* and results compared, with a paired significance test.
+- **Quality gate:** a model is registered only if it beats the base model, and promoted only if it beats production.
+- **Guarded serving:** FastAPI in front of vLLM; only single, read-only queries leave the API.
+- **Cloud-ready design:** every local tool maps to a SageMaker / Vertex AI equivalent.
 
 > **Status:** walking skeleton with a small model (Qwen2.5-0.5B-Instruct + LoRA).
-> Data, training, evaluation, registry, orchestration and serving (FastAPI + vLLM in
-> Docker Compose) are in place; CI is next. See [PLAN.md](PLAN.md) for the roadmap.
+> Data, training, evaluation, registry and serving (FastAPI + vLLM in Docker Compose)
+> are done and validated. ZenML orchestration runs end to end on the smoke profile;
+> the full-profile run and CI are next. See [PLAN.md](PLAN.md).
 
-## What it does
+## How it works
 
-- **Versioned data:** the original dataset is kept byte-identical in `data/raw/`; cleaning writes a separate derived dataset. Both are versioned with DVC.
-- **Fine-tuning:** LoRA supervised fine-tuning (PEFT + TRL) with a validation split, warmup and cosine learning-rate schedule.
-- **Traceable runs:** every MLflow run records parameters, loss and learning-rate curves, the git commit, the data version and the prompt version.
-- **Fair evaluation:** base model and fine-tuned model answer the same frozen test set; SQL is executed and results compared, with a paired significance test.
-- **Model versioning:** a version is registered only if it beats the base model, and promoted to `production` only if it beats the current one.
-- **Safe publishing:** Hub upload is a dry run unless explicitly confirmed; credentials come from environment variables only.
-- **GPU serving:** `make up` starts vLLM (base model + LoRA adapter), the API and MLflow with Docker Compose; the API image has no torch.
-- **Guarded API:** FastAPI backend that returns only single, read-only SQL queries (sqlglot allow-list), with input limits, timeouts, a stable error format and JSON logs.
+The pipeline has five stages. Each one is a `make` target, and each writes its
+output to a known place:
 
-## Architecture
+| # | Stage | Command | Output |
+|---|---|---|---|
+| 1 | **Data:** download the original dataset, clean it, split it | `make data` | `data/raw/` (untouched), `data/processed/<profile>/` |
+| 2 | **Train:** LoRA fine-tune of the base model | `make train` | `models/<profile>/adapter/` + MLflow run |
+| 3 | **Evaluate:** base vs fine-tuned on the same test set | `make eval` | `reports/<profile>/eval.md` + MLflow metrics |
+| 4 | **Register:** quality gate, then MLflow Model Registry | `make register` | registry version with `candidate` / `production` alias |
+| 5 | **Serve:** vLLM (base + adapter) behind a guarded API | `make up` | API on `:8080`, vLLM on `:8000`, MLflow on `:5000` |
+
+`make pipeline` runs stages 1–4 as a single ZenML pipeline.
 
 ```mermaid
 flowchart LR
@@ -48,45 +87,131 @@ flowchart LR
     API -. dev, no Docker .-> LOCAL[local backend<br/>transformers]
 ```
 
-- **DVC** versions the data (`download` and `prepare` stages).
+What each tool does:
+
+- **DVC** versions the data (`download` and `prepare` stages in [`dvc.yaml`](dvc.yaml)).
+- **PEFT + TRL** train a small LoRA adapter on top of the frozen base model.
+- **MLflow** tracks every run and holds the model registry.
 - **ZenML** orchestrates `data → train → evaluate → register` and shows each run in its dashboard.
-- **MLflow** tracks runs and holds the model registry.
 - **vLLM** serves the base model with the LoRA adapter on the GPU (OpenAI-compatible API).
 - **FastAPI** applies the guardrails and calls the model through a swappable inference backend.
 - **Logs** are structured JSON (request id, status, latency, error codes; never user content).
 
 ## Quickstart
 
-**Requirements:** Linux, [uv](https://docs.astral.sh/uv/), `make`, git, ~10 GB of disk
-(plus ~10 GB for the Docker images used by `make up`).
-Training and evaluation need an NVIDIA GPU with bf16 support (Ampere or newer); the
-small profile peaks at ~2 GB of VRAM. Setup, tests and lint run on any machine.
+**Requirements**
+
+- Linux, [uv](https://docs.astral.sh/uv/), `make`, git, ~10 GB of free disk.
+- For training and evaluation: an NVIDIA GPU with bf16 support (Ampere or newer). The smoke profile peaks at ~2 GB of VRAM.
+- For serving with `make up`: Docker, the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) and ~40 GB more disk for the images (vLLM alone is ~36 GB).
+- Setup, tests and lint run on any machine, no GPU needed.
+
+**1. Install and test**
 
 ```bash
 git clone <repo-url> tuneql && cd tuneql
-make setup                   # Python 3.12 env, git hooks, ZenML init
-make test                    # unit tests, no GPU needed
-make pipeline                # smoke run: data -> train -> evaluate -> register (~1.5 min)
-make pipeline PROFILE=full   # real run (~25-30 min on an RTX 4080 Super)
+make setup     # Python 3.12 env with uv, git hooks, ZenML init
+make test      # unit tests, models are mocked
 ```
 
-Then explore the results:
+**2. Run the pipeline**
 
 ```bash
-make mlflow   # runs, curves, artifacts, registry -> http://localhost:5000
-make zenml    # pipeline runs and steps           -> http://127.0.0.1:8237
+make pipeline                # smoke run: data -> train -> evaluate -> register (~1 min)
+make pipeline PROFILE=full   # real run (~25-30 min on an RTX 4080 Super, estimated)
 ```
 
 The first run downloads the dataset (~34 MB) and the base model (~1 GB) into `.cache/`.
 
-Serve the trained adapter (needs Docker and the
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/)):
+**3. Explore the results**
 
 ```bash
-make up       # MLflow :5000, vLLM :8000, API :8080 (first start pulls ~10 GB of images)
-make parity   # vLLM and the local backend give the same SQL on test questions
-make down
+make mlflow    # runs, curves, artifacts, registry -> http://localhost:5000
+make zenml     # pipeline runs and steps           -> http://127.0.0.1:8237
 ```
+
+The evaluation report is written to [`reports/smoke/eval.md`](reports/smoke/eval.md).
+
+**4. Serve the model**
+
+```bash
+make up        # MLflow :5000, vLLM :8000, API :8080 (first start pulls the images)
+make parity    # check vLLM and the local backend return the same SQL
+make down      # stop the stack
+```
+
+Open http://localhost:8080/docs to try the API, or see [API](#api) for a `curl` example.
+No GPU? `API_INFERENCE_BACKEND=fake make serve` runs the API with a canned answer.
+
+## Repository layout
+
+```
+tuneql/
+├── Makefile               # entry point: every workflow is a make target
+├── params.yaml            # pipeline parameters: dataset, model, profiles, LoRA hyperparameters
+├── dvc.yaml, dvc.lock     # data pipeline stages and their pinned outputs
+├── compose.yaml           # serving stack: MLflow + vLLM + API
+├── pyproject.toml, uv.lock
+├── .env.example           # environment variable names (copy to .env, never commit it)
+│
+├── src/text2sql/          # all the code
+│   ├── core/              # pure domain logic, no ML or web dependencies
+│   │   ├── sql.py         #   SQLite helpers: statement splitting, execution
+│   │   ├── prompt.py      #   chat prompt shared by training, evaluation and serving
+│   │   ├── output.py      #   extract the SQL from a model answer
+│   │   └── guardrails.py  #   input limits + read-only SQL policy (sqlglot)
+│   ├── config/            # params.yaml loader, API settings from API_* env vars
+│   ├── data/              # download (original -> data/raw), prepare (clean + split)
+│   ├── training/          # LoRA fine-tuning with MLflow logging
+│   ├── evaluation/        # metrics, McNemar test, markdown report, vLLM parity check
+│   ├── registry/          # quality gate + aliases, model card, Hub publishing
+│   ├── orchestration/     # ZenML pipeline wiring the steps above
+│   ├── inference/         # SQLGenerator port + backends: local, vllm, fake
+│   ├── api/               # FastAPI: routes, schemas, service, errors, middleware, logs
+│   └── tracking.py        # lineage: git commit, data md5, prompt version
+│
+├── tests/                 # mirrors src/; runs without a GPU
+├── prompts/               # versioned system prompts (text2sql_v1.yaml)
+├── docker/                # API image (multi-stage, uv, no torch)
+├── docs/assets/           # logo and images for the docs
+│
+├── data/                  # data card (README.md); contents tracked by DVC
+│   ├── raw/               #   original dataset, byte-identical; never edit by hand
+│   └── processed/<profile>/   # cleaned train / validation / test splits + stats
+├── models/<profile>/      # generated: trained LoRA adapter
+├── reports/<profile>/     # generated: evaluation report and predictions
+├── mlflow.db, mlruns/     # generated: local MLflow store (runs, artifacts, registry)
+│
+├── PLAN.md                # phases with acceptance criteria and status
+└── NOTES.md               # session log: progress and next steps
+```
+
+The code is layered: `core/` depends on nothing else in the project, and
+`api/` → `service` → `core/` + the `inference/` port. Training, evaluation and
+serving all build prompts with the same `core/prompt.py`, so the model sees the same
+format everywhere.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make setup` | Create the virtual env, install git hooks, initialize ZenML |
+| `make data` | Copy the original dataset to `data/raw/`, clean it into `data/processed/<profile>/` |
+| `make train` | Fine-tune with LoRA, log the run to MLflow |
+| `make eval` | Base vs fine-tuned on the test set, report in `reports/<profile>/eval.md` |
+| `make register` | Register the adapter if it passes the quality gate |
+| `make pipeline` | Data → train → eval → register, as a ZenML pipeline |
+| `make publish` | Dry run of the Hub upload; `PROFILE=full CONFIRM=1` to upload |
+| `make mlflow` / `make zenml` | Open the MLflow UI / ZenML dashboard without Docker |
+| `make serve` | Run the API without Docker at http://localhost:8080/docs |
+| `make up` / `make down` | Start / stop MLflow, vLLM and the API with Docker Compose |
+| `make logs` | Follow the logs of the running stack |
+| `make parity` | Compare vLLM and local-backend answers on test data (stack running) |
+| `make test` / `make lint` / `make format` | Unit tests / style and bug checks / auto-fix style |
+| `make reset-mlflow` | Delete the local MLflow store (all runs and registry versions) |
+| `make help` | List every target |
+
+All targets accept `PROFILE=smoke|full`.
 
 ## Profiles
 
@@ -95,28 +220,8 @@ never share files: data, adapters, reports and registry entries are separate.
 
 | Profile | Train / validation / test | Epochs | Time | Use it for |
 |---|---|---|---|---|
-| `smoke` | 1,000 / 200 / 200 | 2 | ~1.5 min | Checking that the pipeline works after a change |
+| `smoke` | 1,000 / 200 / 200 | 2 | ~1 min | Checking that the pipeline works after a change |
 | `full` | 66,870 / 1,000 / 3,071 | 1 | ~25-30 min (estimated) | Real runs; only these are published |
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `make data` | Copy the original dataset to `data/raw/`, clean it into `data/processed/<profile>/` |
-| `make train` | Fine-tune with LoRA, log the run to MLflow |
-| `make eval` | Base vs fine-tuned on the test set, report in `reports/<profile>/eval.md` |
-| `make register` | Register the adapter if it passes the quality gate |
-| `make pipeline` | All of the above, as a ZenML pipeline |
-| `make publish` | Dry run of the Hub upload; `PROFILE=full CONFIRM=1` to upload |
-| `make serve` | Run the API without Docker at http://localhost:8080/docs |
-| `make up` / `make down` | Start / stop MLflow, vLLM and the API with Docker Compose |
-| `make logs` | Follow the logs of the running stack |
-| `make parity` | Compare vLLM and local-backend answers on test data (stack running) |
-| `make test` / `make lint` | Unit tests / style and bug checks |
-| `make reset-mlflow` | Delete the local MLflow store (all runs and registry versions) |
-| `make help` | List every target |
-
-All targets accept `PROFILE=smoke|full`.
 
 ## Configuration and secrets
 
@@ -129,7 +234,8 @@ Credentials are read **only** from environment variables. Copy `.env.example` to
 | Variable | Needed for | Purpose |
 |---|---|---|
 | `HF_TOKEN` | `make publish PROFILE=full CONFIRM=1` | Hugging Face token with write access |
-| `HF_REPO_ID` | `make publish` | Target repo, e.g. `user/text2sql-qwen2.5-0.5b-lora` |
+| `HF_REPO_ID` | `make publish` | Target repo, e.g. `your-username/text2sql-qwen2.5-0.5b-lora` |
+| `API_*` | `make serve` | Backend, adapter, vLLM URL, limits and timeout (see `.env.example`) |
 
 ## API
 
@@ -173,11 +279,10 @@ behind a CTE, `PRAGMA` and `ATTACH`. Unsafe SQL is never returned.
 | 504 | `timeout` | No answer within `API_REQUEST_TIMEOUT_S` |
 | 500 | `internal_error` | Unexpected bug (logged with its traceback, details hidden) |
 
-**Configuration** comes from `API_*` environment variables (see `.env.example`):
-backend (`local`, `vllm`, `fake`), adapter, vLLM URL, limits and timeout. `make serve`
-reads them from `.env`; with `make up`, `compose.yaml` configures the API container
-itself (backend `vllm`, pointing at the `vllm` service). vLLM's GPU share defaults to
-40% of VRAM: change it with `VLLM_GPU_MEMORY_UTILIZATION=0.5 make up`.
+**Configuration.** `make serve` reads `API_*` variables from `.env`; with `make up`,
+`compose.yaml` configures the API container itself (backend `vllm`, pointing at the
+`vllm` service). vLLM's GPU share defaults to 40% of VRAM: change it with
+`VLLM_GPU_MEMORY_UTILIZATION=0.5 make up`.
 
 **Design.** Layers depend inwards only: routes → service → core (prompt, guardrails)
 and the inference *port*. Backends are adapters behind that port: vLLM is one of them,
@@ -206,13 +311,15 @@ same prompt and greedy decoding; the adapter is the only difference.
 
 **Current results (smoke profile, 200 test questions, ±7 points margin of error):**
 
-| Metric | Base | Fine-tuned |
-|---|---|---|
-| Execution accuracy | 41.5% | **54.5%** |
+| Model | Execution accuracy |
+|---|---|
+| Base (Qwen2.5-0.5B-Instruct) | 41.5% |
+| Registry `production` (v1) | **54.5%** |
+| Latest run (v3, kept as `candidate`) | 51.0% (fixed 30, broke 11, McNemar p = 0.004) |
 
-The adapter fixed 37 questions and broke 11 (McNemar p = 0.0002). Full report:
-[reports/smoke/eval.md](reports/smoke/eval.md). Full-profile results (3,071 test
-questions, ±1.8 points) will replace these.
+The latest run beat the base model but not production, so the quality gate kept it as
+a candidate. Full report of the latest run: [reports/smoke/eval.md](reports/smoke/eval.md).
+Full-profile results (3,071 test questions, ±1.8 points) will replace these.
 
 ## Model versioning
 
@@ -233,37 +340,6 @@ limitations, license), the evaluation report and the versioned system prompt.
 drops broken rows and duplicates, and removes test questions that also appear in the
 training split. The [data card](data/README.md) explains every decision.
 
-## Project layout
-
-```
-src/text2sql/
-  core/            pure domain logic, no ML or web dependencies
-    sql.py           SQLite helpers: statement splitting, execution
-    prompt.py        chat prompt shared by training, evaluation and serving
-    output.py        extract the SQL from a model answer
-    guardrails.py    input limits + read-only SQL policy (sqlglot)
-  config/
-    params.py        params.yaml + per-profile file locations
-    settings.py      API settings from API_* environment variables
-  data/            download (original files -> data/raw/), prepare (clean + split)
-  training/        LoRA fine-tuning with MLflow logging
-  evaluation/      metrics (scoring, McNemar), report (markdown), evaluate (entry point),
-                   parity (local vs vLLM answers)
-  registry/        register (quality gate, aliases), model_card, publish (Hub)
-  orchestration/   ZenML pipeline wiring the steps
-  inference/       SQLGenerator port + backends: local, vllm, fake; factory
-  api/             FastAPI: app factory, routes, schemas, service, errors, middleware, logs
-  tracking.py      lineage: git commit, data md5, prompt version, adapter -> run id
-prompts/           versioned prompt templates
-data/              data card; raw/ and processed/ tracked by DVC
-reports/           evaluation reports per profile
-tests/             mirrors src/; no GPU needed (models are mocked)
-docker/            API image (multi-stage, uv, no torch)
-compose.yaml       serving stack: MLflow + vLLM + API
-params.yaml        pipeline parameters
-dvc.yaml           data pipeline stages
-```
-
 ## Tooling and cloud equivalents
 
 | Area | Local tool | AWS | GCP |
@@ -282,9 +358,10 @@ dvc.yaml           data pipeline stages
 ## Roadmap
 
 - [x] Foundations, versioned data, LoRA training, evaluation, registry + Hub publishing
-- [x] Orchestration with ZenML *(built; first end-to-end run pending)*
 - [x] Serving API: FastAPI with SQL guardrails and swappable inference backends
-- [x] Serving: vLLM in Docker Compose (`make up`) *(built; first run pending)*
+- [x] Serving: vLLM in Docker Compose (`make up`, parity check 94%)
+- [ ] Orchestration with ZenML *(smoke profile runs end to end; full profile pending)*
+- [ ] Serve the registry's `production` version (today `make up` serves the latest adapter on disk)
 - [ ] CI: GitHub Actions
 - [ ] Shadow / canary releases between adapter versions
 - [ ] Real use case: larger base model (QLoRA), then DPO

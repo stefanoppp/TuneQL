@@ -13,7 +13,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | 2 | Training (LoRA) + MLflow tracking | ✅ |
 | 3 | Evaluation | ✅ |
 | 4 | Model registry + Hugging Face Hub (dry-run) | ✅ |
-| 5 | Serving: FastAPI + guardrails (5a), vLLM + Docker (5b, run pending) | 🟨 |
+| 5 | Serving: FastAPI + guardrails (5a), vLLM + Docker (5b) | ✅ |
 | 6 | Observability: dropped (JSON logs from 5a are enough) | — |
 | 7 | Orchestration: ZenML | 🟨 |
 | 8 | CI: GitHub Actions | ⬜ |
@@ -112,7 +112,7 @@ with tests mirroring it. No health endpoint (dropped by decision).
 - [x] One error format with a stable code and the request id; JSON logs without user content.
 - [x] API, service and vLLM-client tests with fake / mocked backends (no GPU).
 
-### 5b — vLLM + Docker Compose (built; first run pending)
+### 5b — vLLM + Docker Compose (validated; `make down` not run yet)
 
 Requires Docker + NVIDIA Container Toolkit (verified: Docker 29.10, Compose 5.8, toolkit 1.20, GPU visible in containers).
 
@@ -123,8 +123,8 @@ Requires Docker + NVIDIA Container Toolkit (verified: Docker 29.10, Compose 5.8,
 - `make parity`: same test questions to the local backend and vLLM, agreement ≥ 90% (normalized SQL).
 
 **Acceptance criteria**
-- [ ] `make up` starts MLflow, vLLM (with the LoRA adapter) and the API; `make down` stops them.
-- [ ] The API uses `API_INFERENCE_BACKEND=vllm`; `make parity` passes (≥ 90% identical SQL on 50 smoke test questions).
+- [x] `make up` starts MLflow, vLLM (with the LoRA adapter) and the API (all healthy; API 88 ms per request, DML rejected with 422). `make down` not run yet.
+- [x] The API uses `API_INFERENCE_BACKEND=vllm`; `make parity` passes: 47/50 = 94% identical SQL (the 3 differences are real token flips, e.g. a different WHERE clause).
 - [x] API Docker image without torch (checked by tests on `uv.lock` and on the import graph).
 
 ## Phase 6 — Observability (dropped)
@@ -143,7 +143,7 @@ materializers) and some overlap with DVC and MLflow, so ZenML only orchestrates:
 keeps versioning data and MLflow keeps tracking runs and the registry.
 
 **Acceptance criteria**
-- [ ] `make pipeline` runs data → train → eval → register as a ZenML pipeline, for both profiles.
+- [ ] `make pipeline` runs data → train → eval → register as a ZenML pipeline, for both profiles. *(smoke: first successful run 2026-12-14, 58 s; full: pending)*
 - [x] The existing modules are reused as steps; no logic is duplicated.
 - [ ] ZenML dashboard runs locally and shows each run and step.
 - [ ] A failed step (e.g. quality gate) stops the pipeline with a clear error.

@@ -35,12 +35,12 @@ stages:
       md5: fbcc928fbc9e8662d3416b5a73d88a54
       size: 586479
   download:
-    cmd: python -m text2sql.download
+    cmd: python -m text2sql.data.download
     deps:
-    - path: src/text2sql/download.py
+    - path: src/text2sql/data/download.py
       hash: md5
-      md5: 47f573a246a19cf04bdfb4b984a7aded
-      size: 1113
+      md5: 1714d51bea56d7e0757e16727d742d82
+      size: 1102
     params:
       params.yaml:
         data.dataset: gretelai/synthetic_text_to_sql
@@ -55,21 +55,21 @@ stages:
       size: 34264754
       nfiles: 2
   prepare@smoke:
-    cmd: python -m text2sql.data --profile smoke
+    cmd: python -m text2sql.data.prepare --profile smoke
     deps:
     - path: data/raw
       hash: md5
       md5: 6f7b7deed25f1c5e02269f47de46e4d6.dir
       size: 34264754
       nfiles: 2
-    - path: src/text2sql/data.py
+    - path: src/text2sql/core/sql.py
       hash: md5
-      md5: e0476d3e5e9cca3e97be376392e9eb70
-      size: 6208
-    - path: src/text2sql/sql.py
+      md5: b2ceb587827636462fc75af2f2de1a3d
+      size: 2338
+    - path: src/text2sql/data/prepare.py
       hash: md5
-      md5: 2a7482443a75efd3d872fc1cc63ff415
-      size: 2298
+      md5: 1b256d475fc132fe3460a043d320237c
+      size: 6211
     params:
       params.yaml:
         data.seed: 42

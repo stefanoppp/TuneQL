@@ -11,8 +11,15 @@
 - Readability pass: duplicated helpers merged (`run_info.json` read/write in `tracking.py`, `RAW_DATA_DIR` in `config/params.py`, parity reuses `normalize_sql`); simpler `parity.py`; clearer lock-closure test helper.
 - New tests: parity logic, no-torch API closure and imports, compose pinning/consistency. 106 tests pass, lint clean. Nothing was built or run with Docker yet.
 
-### Next session
-- Run once (pulls ~10 GB of images; vLLM downloads the base model into a Docker volume):
+### Results (2026-12-14)
+- `make up`: MLflow, vLLM and API healthy; vLLM loaded the LoRA; API answered in 88 ms; `DELETE` request rejected with 422 `not_read_only`; JSON logs OK. Images take ~38 GB on disk (vLLM 36 GB).
+- `make parity`: 47/50 = 94% identical SQL (threshold 90%): PASS.
+- `make pipeline` (smoke): first successful ZenML run, 58 s. New adapter v3: 51.0% execution accuracy (base 41.5%, McNemar p = 0.004), kept as candidate because production v1 has 54.5% (gate works as designed).
+- `make reset-mlflow` was not applied: old pre-profile versions are still in the registry.
+- Gap confirmed: vLLM still serves the adapter it loaded at start (smoke v2), while `models/smoke/adapter` now holds v3 (candidate) and production is v1. Next: phase 5c, serve the `production` alias.
+
+### Next session (original checklist)
+- Run once (pulls the images, ~38 GB on disk; vLLM downloads the base model into a Docker volume):
   ```
   uv sync                # re-sync after the dependency split
   make up                # wait until healthy (first start can take several minutes)
@@ -21,7 +28,9 @@
   make down
   ```
 - If `make up` fails, `make logs` shows which service; VRAM share is `VLLM_GPU_MEMORY_UTILIZATION` (default 0.4).
-- Phase 6 (Prometheus / Grafana) dropped by decision. Next: serve the registry's `production` version, then phase 8 (CI).
+- State check (2026-12-14): no ZenML run has succeeded yet (two failed runs on 2026-12-11, before the registry-version fix); no `full` adapter trained; Docker images not pulled. MLflow still holds `text2sql-qwen2.5-0.5b-lora` v1-v3 from pre-profile 1k runs (`make reset-mlflow` clears them).
+- Registry vs serving gap, seen in real data: `models/smoke/adapter` is smoke v2 (`candidate`) while `production` is v1, so `make up` would serve the candidate. Fix next: serve the `production` alias and report its version in the API.
+- Phase 6 (Prometheus / Grafana) dropped by decision. Then phase 8 (CI).
 
 ## 2026-12-13
 

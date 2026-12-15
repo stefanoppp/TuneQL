@@ -66,7 +66,7 @@ Skeleton model: tiny Apache-2.0 model (~0.5B, e.g. Qwen2.5-0.5B-Instruct — ver
 - The API answers with guardrails applied and structured JSON logs.
 
 ## Current status
-Stage: **phase 5b built** (vLLM + MLflow + API in Docker Compose, `make up` / `make parity`; API image without torch), pending first run by the user. Phase 5a done; phase 7 (ZenML) built, pending first run. Phase 6 (observability) dropped. Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
+Stage: **phase 5 done** (5b validated: `make up` healthy, `make parity` 94%). Phase 7 (ZenML): smoke run succeeded, full run pending. Phase 6 (observability) dropped. Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
 
 ## Helpers
 - `.claude/agents/llm-expert.md`: LLM fine-tuning/serving expert subagent (only spawn when the user asks for it).
