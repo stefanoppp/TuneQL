@@ -28,9 +28,8 @@ PROFILE ?= smoke
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*##' $(firstword $(MAKEFILE_LIST)) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 
-setup: ## Create the virtual env, install git hooks, initialize ZenML
+setup: ## Create the virtual env, initialize ZenML
 	uv sync
-	uv run pre-commit install
 	uv run zenml init
 
 lint: ## Check style and common bugs

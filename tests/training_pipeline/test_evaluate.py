@@ -1,6 +1,12 @@
 import pytest
 
-from text2sql.training_pipeline.metrics import mcnemar_p_value, same_results, score, summarize
+from text2sql.training_pipeline.metrics import (
+    mcnemar_p_value,
+    paired_outcomes,
+    same_results,
+    score,
+    summarize,
+)
 from text2sql.training_pipeline.report import render_report
 
 RECORD = {
@@ -53,3 +59,18 @@ def test_report_contains_paired_comparison():
     report = render_report(base, tuned, {"prompt_version": "v1"})
     assert "fixed 1" in report and "broke 0" in report
     assert "| aggregation | 1 | 0.0% | 100.0% |" in report
+
+
+def test_paired_outcomes_count_every_question_once():
+    def scored(match):
+        return {"execution_match": match}
+
+    pairs = [(True, True), (False, True), (False, True), (True, False), (False, False)]
+    base = [scored(b) for b, _ in pairs]
+    tuned = [scored(t) for _, t in pairs]
+    assert paired_outcomes(base, tuned) == {
+        "both_correct": 1,
+        "fixed": 2,
+        "broken": 1,
+        "both_wrong": 1,
+    }

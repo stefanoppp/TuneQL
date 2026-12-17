@@ -1,39 +1,5 @@
 schema: '2.0'
 stages:
-  prepare:
-    cmd: python -m text2sql.data
-    deps:
-    - path: data/raw
-      hash: md5
-      md5: 6f7b7deed25f1c5e02269f47de46e4d6.dir
-      size: 34264754
-      nfiles: 2
-    - path: src/text2sql/data.py
-      hash: md5
-      md5: f60556c9bcd090bd8c4a70f171c19b84
-      size: 4996
-    - path: src/text2sql/sql.py
-      hash: md5
-      md5: 2a7482443a75efd3d872fc1cc63ff415
-      size: 2298
-    params:
-      params.yaml:
-        data.seed: 42
-        data.test_size: 200
-        data.train_size: 1000
-    outs:
-    - path: data/processed/stats.json
-      hash: md5
-      md5: 17c8701e9c4438880bed46e732d12816
-      size: 289
-    - path: data/processed/test.jsonl
-      hash: md5
-      md5: 47b5d64e12114bbdf497fb0e12f160cb
-      size: 120273
-    - path: data/processed/train.jsonl
-      hash: md5
-      md5: fbcc928fbc9e8662d3416b5a73d88a54
-      size: 586479
   download:
     cmd: python -m text2sql.feature_pipeline.download
     deps:

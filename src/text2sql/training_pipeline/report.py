@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from text2sql.training_pipeline.metrics import mcnemar_p_value, summarize
+from text2sql.training_pipeline.metrics import mcnemar_p_value, paired_outcomes, summarize
 
 
 def by_complexity(scores: list[dict]) -> dict[str, tuple[float, int]]:
@@ -14,9 +14,8 @@ def by_complexity(scores: list[dict]) -> dict[str, tuple[float, int]]:
 
 def render_report(base: list[dict], tuned: list[dict], header: dict) -> str:
     base_summary, tuned_summary = summarize(base), summarize(tuned)
-    pairs = [(b["execution_match"], t["execution_match"]) for b, t in zip(base, tuned, strict=True)]
-    fixed = sum(t and not b for b, t in pairs)
-    broken = sum(b and not t for b, t in pairs)
+    outcomes = paired_outcomes(base, tuned)
+    fixed, broken = outcomes["fixed"], outcomes["broken"]
 
     lines = ["# Evaluation report", ""]
     lines += [f"- **{k}:** `{v}`" for k, v in header.items()]

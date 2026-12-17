@@ -23,6 +23,7 @@ ml = [
     "datasets>=5.2.0",
     "mlflow>=3.18.1",
     "peft>=0.22.0",
+    "scikit-learn>=1.10.0",
     "torch>=2.15.0",
     "transformers>=5.27.1",
     "trl>=1.20.0",
@@ -31,7 +32,6 @@ ml = [
 dev = [
     "dvc>=3.67.1",
     "matplotlib>=3.11.2",
-    "pre-commit>=4.0",
     "pytest>=8.3",
     "ruff>=0.8",
 ]

@@ -14,9 +14,9 @@ matplotlib.use("Agg")  # files only, no display needed
 
 import matplotlib.pyplot as plt  # noqa: E402
 
-from text2sql.config.params import parse_profile, profile_paths  # noqa: E402
+from text2sql.config.params import load_params, parse_profile, profile_paths  # noqa: E402
 from text2sql.tracking import load_run_id  # noqa: E402
-from text2sql.training_pipeline.metrics import summarize  # noqa: E402
+from text2sql.training_pipeline.metrics import paired_outcomes, summarize  # noqa: E402
 from text2sql.training_pipeline.report import by_complexity  # noqa: E402
 
 OUTPUT_DIR = Path("docs/assets/results")
@@ -36,21 +36,6 @@ OVERALL = {
 def load_predictions(path: Path) -> list[dict]:
     with open(path) as f:
         return [json.loads(line) for line in f]
-
-
-def paired_outcomes(predictions: list[dict]) -> dict[str, int]:
-    """How each test question moved between the base and the fine-tuned model."""
-    counts = {"both_correct": 0, "fixed": 0, "broken": 0, "both_wrong": 0}
-    for p in predictions:
-        base, tuned = p["base"]["execution_match"], p["fine_tuned"]["execution_match"]
-        key = {
-            (True, True): "both_correct",
-            (False, True): "fixed",
-            (True, False): "broken",
-            (False, False): "both_wrong",
-        }[(bool(base), bool(tuned))]
-        counts[key] += 1
-    return counts
 
 
 def complexity_rows(predictions: list[dict]) -> list[tuple[str, int, float, float]]:
@@ -141,7 +126,9 @@ def plot_complexity(predictions: list[dict], path: Path) -> None:
 
 
 def plot_paired(predictions: list[dict], path: Path) -> None:
-    counts = paired_outcomes(predictions)
+    counts = paired_outcomes(
+        [p["base"] for p in predictions], [p["fine_tuned"] for p in predictions]
+    )
     total = sum(counts.values())
     segments = [
         ("both_correct", "Correct before and after", BLUE),
@@ -183,7 +170,7 @@ def plot_paired(predictions: list[dict], path: Path) -> None:
     _save(fig, path)
 
 
-def plot_losses(history: dict[str, list[tuple[int, float]]], path: Path) -> None:
+def plot_losses(history: dict[str, list[tuple[int, float]]], epochs: int, path: Path) -> None:
     fig, ax = plt.subplots(figsize=(7, 3))
     labels = {"train_loss": "Train loss", "validation_loss": "Validation loss"}
     for (key, points), color in zip(history.items(), (BLUE, ORANGE), strict=True):
@@ -204,7 +191,12 @@ def plot_losses(history: dict[str, list[tuple[int, float]]], path: Path) -> None
     ax.grid(axis="y", color=GRID, linewidth=0.8)
     ax.grid(axis="x", visible=False)
     ax.set_xlabel("Training step", color=MUTED)
-    ax.set_title("Loss during fine-tuning (1 epoch)", loc="left", color=TEXT, fontsize=11)
+    ax.set_title(
+        f"Loss during fine-tuning ({epochs} epoch{'s' if epochs > 1 else ''})",
+        loc="left",
+        color=TEXT,
+        fontsize=11,
+    )
     ax.margins(x=0.02)
     _save(fig, path)
 
@@ -236,7 +228,8 @@ def main() -> None:
     plot_paired(predictions, out / "paired.png")
     run_id = load_run_id(paths.adapter)
     if run_id:
-        plot_losses(loss_history(run_id), out / "loss.png")
+        epochs = load_params()["profiles"][profile]["epochs"]
+        plot_losses(loss_history(run_id), epochs, out / "loss.png")
     else:
         print(f"No training run recorded in {paths.adapter}: loss chart skipped.")
     print(f"Charts written to {out}/")

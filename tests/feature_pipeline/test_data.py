@@ -1,22 +1,30 @@
+from collections import Counter
+
 from text2sql.feature_pipeline.prepare import (
+    complexity_mix,
+    filter_valid,
     rejection_reason,
     shuffled_records,
-    take_valid,
+    stratified_split,
     to_record,
     train_keys,
 )
 
 
-def sample(rows, size, seed, for_test):
-    return take_valid(shuffled_records(rows, seed), size, for_test)
+def clean(rows, seed=0, for_test=False):
+    return filter_valid(shuffled_records(rows, seed), for_test)
 
 
 def make_row(
-    row_id, sql, context="CREATE TABLE t (x INT); INSERT INTO t VALUES (1);", question=None
+    row_id,
+    sql,
+    context="CREATE TABLE t (x INT); INSERT INTO t VALUES (1);",
+    question=None,
+    complexity="basic SQL",
 ):
     return {
         "id": row_id,
-        "sql_complexity": "basic SQL",
+        "sql_complexity": complexity,
         "sql_prompt": question or f"question {row_id}?",
         "sql_context": context,
         "sql": sql,
@@ -46,12 +54,11 @@ def test_examples_without_data_are_fine_for_training_but_not_for_testing():
     assert rejection_reason(record, for_test=True) == "no_data"
 
 
-def test_sample_is_reproducible_and_counts_rejections():
+def test_cleaning_is_reproducible_and_counts_rejections():
     rows = [make_row(i, "SELECT x FROM t;") for i in range(10)] + [make_row(99, "DROP TABLE t;")]
 
-    # Ask for more than available so every row gets checked.
-    first, stats = sample(rows, size=20, seed=7, for_test=False)
-    second, _ = sample(rows, size=20, seed=7, for_test=False)
+    first, stats = clean(rows, seed=7)
+    second, _ = clean(rows, seed=7)
 
     assert first == second
     assert len(first) == 10
@@ -74,7 +81,7 @@ def test_drops_duplicate_questions_on_the_same_schema():
         make_row(1, "SELECT x FROM t;", question="How many?"),
         make_row(2, "SELECT COUNT(*) FROM t;", question="how  MANY?"),
     ]
-    kept, stats = sample(rows, size=10, seed=0, for_test=False)
+    kept, stats = clean(rows)
     assert len(kept) == 1
     assert stats == {"kept": 1, "duplicate": 1}
 
@@ -91,19 +98,38 @@ def test_test_examples_seen_in_train_are_rejected():
     assert rejection_reason(new, for_test=True, seen_in_train=seen) is None
 
 
-def test_size_none_keeps_every_valid_example():
-    rows = [make_row(i, "SELECT x FROM t;") for i in range(5)] + [make_row(9, "DROP TABLE t;")]
-    kept, stats = sample(rows, size=None, seed=0, for_test=False)
-    assert len(kept) == 5
-    assert stats == {"kept": 5, "not_a_select": 1}
+def pool(counts: dict[str, int]) -> list[dict]:
+    """Cleaned records with the given number of examples per complexity."""
+    rows, next_id = [], 0
+    for complexity, n in counts.items():
+        for _ in range(n):
+            rows.append(make_row(next_id, "SELECT x FROM t;", complexity=complexity))
+            next_id += 1
+    return [to_record(r) for r in rows]
 
 
-def test_validation_and_train_never_overlap():
-    rows = [make_row(i, "SELECT x FROM t;") for i in range(20)]
-    stream, already_kept = shuffled_records(rows, seed=1), set()
+def test_split_keeps_the_complexity_mix():
+    records = pool({"basic SQL": 60, "aggregation": 30, "window functions": 10})
 
-    validation, _ = take_valid(stream, 5, for_test=False, already_kept=already_kept)
-    train, _ = take_valid(stream, None, for_test=False, already_kept=already_kept)
+    chosen, rest = stratified_split(records, size=20, seed=0)
 
-    assert len(validation) == 5 and len(train) == 15
-    assert not {r["id"] for r in validation} & {r["id"] for r in train}
+    assert complexity_mix(chosen) == {"aggregation": 6, "basic SQL": 12, "window functions": 2}
+    assert len(rest) == 80
+
+
+def test_split_is_reproducible_and_disjoint():
+    records = pool({"basic SQL": 30, "aggregation": 20})
+
+    chosen, rest = stratified_split(records, size=10, seed=3)
+    again, _ = stratified_split(records, size=10, seed=3)
+
+    assert chosen == again
+    assert not {r["id"] for r in chosen} & {r["id"] for r in rest}
+    assert Counter(r["id"] for r in chosen + rest) == Counter(r["id"] for r in records)
+
+
+def test_size_none_or_too_large_takes_every_record():
+    records = pool({"basic SQL": 5, "aggregation": 5})
+    for size in (None, 10, 50):
+        chosen, rest = stratified_split(records, size=size, seed=0)
+        assert chosen == records and rest == []

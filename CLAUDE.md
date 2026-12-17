@@ -37,7 +37,7 @@ Also:
 ## Target stack (proposal, open to discussion)
 | Area | Tool | AWS SageMaker / Bedrock | GCP Vertex AI |
 |---|---|---|---|
-| Project mgmt | uv, pyproject.toml, ruff, pytest, pre-commit, Makefile | — | — |
+| Project mgmt | uv, pyproject.toml, ruff, pytest, Makefile (no pre-commit: checks run in CI) | — | — |
 | Data versioning | DVC (local remote) + toy dataset | SageMaker Feature Store / S3 versioning | Vertex AI Datasets / GCS |
 | Training | PEFT (LoRA/QLoRA) + TRL (SFTTrainer → DPOTrainer later) | SageMaker Training Jobs / JumpStart fine-tuning, Bedrock custom models | Vertex AI Custom Training / tuning |
 | Tracking + registry | MLflow (docker compose) | SageMaker Experiments + Model Registry | Vertex AI Experiments + Model Registry |
@@ -46,7 +46,7 @@ Also:
 | Serving | vLLM (GPU, Docker) + FastAPI (guardrails, timeouts, error handling; no health endpoint by decision) | SageMaker Endpoints (LMI/vLLM) | Vertex AI Endpoints (vLLM) |
 | Observability | structured JSON logs only (Prometheus / Grafana dropped by decision) | CloudWatch + SageMaker Model Monitor | Cloud Monitoring + Vertex Model Monitoring |
 | Orchestration | ZenML (chosen for stack portability to Vertex/SageMaker; see PLAN.md phase 7) | SageMaker Pipelines | Vertex AI Pipelines |
-| CI/CD | GitHub Actions: lint, tests (mocked model), image build, API smoke test | SageMaker Projects / CodePipeline | Cloud Build |
+| CI/CD | GitHub Actions: install locked deps, compile, tests (mocked model) | SageMaker Projects / CodePipeline | Cloud Build |
 | Artifacts hub | Hugging Face Hub: adapter + model with version tags, auto model card, versioned system prompt file | S3 + Model Registry | GCS + Model Registry / Model Garden |
 
 Every MLflow run logs: params, metrics, **git commit hash**, **data version (DVC)**, **prompt version**.
@@ -66,7 +66,7 @@ Base model: set only in `params.yaml` (`model:` section); currently Qwen2.5-Code
 - The API answers with guardrails applied and structured JSON logs.
 
 ## Current status
-Stage: **phase 5 done** (5b validated: `make up` healthy, `make parity` 94%). Phase 7 (ZenML): smoke and full runs succeeded with the 0.5B model (61.8% execution accuracy). Phase 6 (observability) dropped. Phase 10 done (model-agnostic FTI; Coder-1.5B full: 65.8% execution accuracy, published to the Hub as v1). Next: serve the registry's `production` version, then phase 8 (CI). Update this line as phases complete (details go in PLAN.md / NOTES.md).
+Stage: **phase 5 done** (5b validated: `make up` healthy, `make parity` 94%). Phase 7 (ZenML): smoke and full runs succeeded with the 0.5B model (61.8% execution accuracy). Phase 6 (observability) dropped. Phase 10 done (model-agnostic FTI; Coder-1.5B full: 65.8% execution accuracy, published to the Hub as v1). Phase 8 (CI) built: `.github/workflows/ci.yml`, pre-commit removed; pending a green run on GitHub. Next: serve the registry's `production` version. Update this line as phases complete (details go in PLAN.md / NOTES.md).
 
 ## Helpers
 - `.claude/agents/llm-expert.md`: LLM fine-tuning/serving expert subagent (only spawn when the user asks for it).

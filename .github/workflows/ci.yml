@@ -1,0 +1,35 @@
+# Blocks changes that break the project: runs on every pull request and push to main.
+# Installs the locked dependencies, compiles every module and runs the test suite
+# (no GPU: the model is mocked).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.14"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Compile
+        run: uv run --frozen python -m compileall -q src space tests
+
+      - name: Test
+        run: uv run --frozen pytest

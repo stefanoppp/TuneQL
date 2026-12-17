@@ -1,6 +1,5 @@
 from text2sql.training_pipeline.charts import (
     complexity_rows,
-    paired_outcomes,
     plot_complexity,
     plot_losses,
     plot_overall,
@@ -31,15 +30,6 @@ PREDICTIONS = [
 ]
 
 
-def test_paired_outcomes_count_every_question_once():
-    assert paired_outcomes(PREDICTIONS) == {
-        "both_correct": 1,
-        "fixed": 2,
-        "broken": 1,
-        "both_wrong": 1,
-    }
-
-
 def test_complexity_rows_best_fine_tuned_class_first():
     assert complexity_rows(PREDICTIONS) == [
         ("basic SQL", 3, 1 / 3, 1.0),
@@ -52,6 +42,6 @@ def test_every_chart_is_written(tmp_path):
     plot_complexity(PREDICTIONS, tmp_path / "complexity.png")
     plot_paired(PREDICTIONS, tmp_path / "paired.png")
     history = {"train_loss": [(1, 0.3), (2, 0.2)], "validation_loss": [(2, 0.25)]}
-    plot_losses(history, tmp_path / "loss.png")
+    plot_losses(history, 1, tmp_path / "loss.png")
     for name in ("overall", "complexity", "paired", "loss"):
         assert (tmp_path / f"{name}.png").read_bytes().startswith(b"\x89PNG")

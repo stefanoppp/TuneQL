@@ -7,9 +7,12 @@ Output (data/processed/<profile>/):
     train.jsonl       from the original train split
     validation.jsonl  from the original train split, disjoint from train.jsonl
     test.jsonl        from the original test split
-    stats.json        how many rows were kept or rejected, and why
+    stats.json        rejected rows and why, split sizes, complexity mix per split
 
 Every line is one example: question, schema, data, sql.
+
+Sampling is stratified by `complexity` (scikit-learn), so every split keeps the
+same mix of query types as the cleaned pool, even small ones like the smoke test set.
 
 Cleaning rules, in order (see data/README.md for the reasoning):
     missing_field    empty question, schema or SQL
@@ -28,6 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 from datasets import load_dataset
+from sklearn.model_selection import train_test_split
 
 from text2sql.config.params import RAW_DATA_DIR, load_params, parse_profile, profile_paths
 from text2sql.core.sql import execute, is_read_only, split_context
@@ -86,20 +90,11 @@ def shuffled_records(rows, seed: int):
         yield to_record(rows[index])
 
 
-def take_valid(
-    records,
-    size: int | None,
-    for_test: bool,
-    seen_in_train: set[str] = frozenset(),
-    already_kept: set | None = None,
+def filter_valid(
+    records, for_test: bool, seen_in_train: set[str] = frozenset()
 ) -> tuple[list[dict], Counter]:
-    """Consume `records` until `size` valid ones are kept (every valid one if size is None).
-
-    `already_kept` can be shared between calls, so the same example never ends up
-    in two sets (e.g. validation and train).
-    """
-    already_kept = set() if already_kept is None else already_kept
-    kept, stats = [], Counter()
+    """Keep every usable, non-duplicate record; count the rest by rejection reason."""
+    already_kept, kept, stats = set(), [], Counter()
     for record in records:
         reason = rejection_reason(record, for_test, seen_in_train)
 
@@ -111,9 +106,29 @@ def take_valid(
         if reason is None:
             kept.append(record)
             already_kept.add(key)
-            if len(kept) == size:
-                break
     return kept, stats
+
+
+def stratified_split(
+    records: list[dict], size: int | None, seed: int
+) -> tuple[list[dict], list[dict]]:
+    """Split off `size` records with the same complexity mix as `records`; return (chosen, rest).
+
+    `size` None, or not smaller than the pool, takes every record.
+    """
+    if size is None or size >= len(records):
+        return list(records), []
+    chosen, rest = train_test_split(
+        records,
+        train_size=size,
+        stratify=[r["complexity"] for r in records],
+        random_state=seed,
+    )
+    return chosen, rest
+
+
+def complexity_mix(records: list[dict]) -> dict[str, int]:
+    return dict(sorted(Counter(r["complexity"] for r in records).items()))
 
 
 def train_keys(train_rows) -> set[str]:
@@ -141,31 +156,28 @@ def main() -> None:
     raw_files = {split: str(RAW_DATA_DIR / name) for split, name in params["data"]["files"].items()}
     raw = load_dataset("parquet", data_files=raw_files)
 
-    # Validation and train both come from the original train split. They read from
-    # the same shuffled stream and share `already_kept`, so they never overlap.
-    train_stream = shuffled_records(raw["train"], seed)
-    already_kept = set()
-    validation, validation_stats = take_valid(
-        train_stream, sizes["validation_size"], for_test=False, already_kept=already_kept
+    # Validation and train both come from the original train split: one cleaned
+    # pool, split once, so they never overlap.
+    train_pool, train_rejected = filter_valid(shuffled_records(raw["train"], seed), for_test=False)
+    validation, train_pool = stratified_split(train_pool, sizes["validation_size"], seed)
+    train, _ = stratified_split(train_pool, sizes["train_size"], seed)
+    test_pool, test_rejected = filter_valid(
+        shuffled_records(raw["test"], seed), for_test=True, seen_in_train=train_keys(raw["train"])
     )
-    train, train_stats = take_valid(
-        train_stream, sizes["train_size"], for_test=False, already_kept=already_kept
-    )
-    test, test_stats = take_valid(
-        shuffled_records(raw["test"], seed),
-        sizes["test_size"],
-        for_test=True,
-        seen_in_train=train_keys(raw["train"]),
-    )
+    test, _ = stratified_split(test_pool, sizes["test_size"], seed)
 
     paths.data.mkdir(parents=True, exist_ok=True)
     write_jsonl(train, paths.train_file)
     write_jsonl(validation, paths.validation_file)
     write_jsonl(test, paths.test_file)
+    splits = {"train": train, "validation": validation, "test": test}
     stats = {
-        "train": dict(train_stats),
-        "validation": dict(validation_stats),
-        "test": dict(test_stats),
+        "rows": {
+            "original_train_split": dict(train_rejected),
+            "original_test_split": dict(test_rejected),
+        },
+        "sizes": {name: len(records) for name, records in splits.items()},
+        "complexity": {name: complexity_mix(records) for name, records in splits.items()},
     }
     (paths.data / "stats.json").write_text(json.dumps(stats, indent=2) + "\n")
     print(json.dumps(stats, indent=2))

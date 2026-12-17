@@ -54,7 +54,7 @@ Dropped: `domain`, `sql_task_type`, the three `*_description` columns (repeated 
 | No duplicate question on the same schema | train + test | Repeated examples over-weight one pattern |
 
 Whitespace around questions and SQL is trimmed; nothing else in the text is changed.
-Rows are visited in a seeded random order (`data.seed`) until the profile's sizes are reached. Rejection counts are written to `data/processed/<profile>/stats.json` (`dvc metrics show`).
+Every row of each original split is cleaned first. The profile's sizes are then drawn with a split stratified by `complexity` (scikit-learn, seeded by `data.seed`), so train, validation and test keep the same mix of query types as the cleaned data. Rejection counts, split sizes and the complexity mix of each split are written to `data/processed/<profile>/stats.json` (`dvc metrics show`).
 
 ## Known limitations
 - Synthetic data: questions are cleaner and more explicit than real user questions.

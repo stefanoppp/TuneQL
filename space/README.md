@@ -9,7 +9,7 @@ python_version: '3.12'
 app_file: app.py
 pinned: false
 license: apache-2.0
-short_description: Text-to-SQL with a LoRA fine-tuned open-source LLM
+short_description: Text-to-SQL with a LoRA fine-tuned open-weight LLM
 models:
   - {{ADAPTER_REPO}}
   - {{BASE_MODEL}}
