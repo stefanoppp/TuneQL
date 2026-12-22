@@ -26,7 +26,7 @@ Turns a question in English into a SQLite query, using
   (a single `SELECT`, checked with sqlglot).
 - The SQL runs on a throwaway in-memory SQLite database, so you can see whether it works.
 
-This Space is built from the TuneQL repository with `make space`: do not edit it here,
+This Space is built from the [TuneQL repository](https://github.com/stefanoppp/TuneQL) with `make space`: do not edit it here,
 changes are overwritten on the next publish.
 
 License: Apache-2.0 (base model, adapter, dataset `gretelai/synthetic_text_to_sql` and code).

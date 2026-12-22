@@ -8,6 +8,12 @@
 </p>
 
 <p align="center">
+  <a href="https://huggingface.co/spaces/stefanoppp/TuneQL"><b>Live demo</b></a> ·
+  <a href="https://huggingface.co/stefanoppp/TuneQL"><b>Model</b></a><br>
+  <sub>The demo may take a few minutes to wake up. It is publicly hosted: do not paste private schemas.</sub>
+</p>
+
+<p align="center">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-blue">
   <img alt="PEFT + TRL" src="https://img.shields.io/badge/training-PEFT%20%2B%20TRL-orange">
@@ -92,7 +98,7 @@ the guardrails · logs are structured JSON (never user content) · GitHub Action
 - Serving (`make up`): Docker, [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), ~40 GB more disk (vLLM image ~36 GB).
 
 ```bash
-git clone <repo-url> tuneql && cd tuneql
+git clone https://github.com/stefanoppp/TuneQL.git tuneql && cd tuneql
 make setup                   # Python 3.12 env with uv, ZenML init
 make test                    # unit tests, models are mocked
 
