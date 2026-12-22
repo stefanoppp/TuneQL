@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  <a href="https://huggingface.co/spaces/stefanoppp/TuneQL"><b>Live demo</b></a> ·
-  <a href="https://huggingface.co/stefanoppp/TuneQL"><b>Model</b></a><br>
+  <a href="https://huggingface.co/spaces/stefanoppp/TuneQL"><b>🤗 Try the demo on Hugging Face Spaces</b></a> ·
+  <a href="https://huggingface.co/stefanoppp/TuneQL"><b>Model weights</b></a><br>
   <sub>The demo may take a few minutes to wake up. It is publicly hosted: do not paste private schemas.</sub>
 </p>
 
